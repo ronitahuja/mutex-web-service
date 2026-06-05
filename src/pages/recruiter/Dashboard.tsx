@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { recruiterService } from '../../services/recruiterService';
 import { useAuthStore } from '../../store/authStore';
-import type { RecruiterProject } from '../../types';
+import type { Project } from '../../types';
 import {
   Plus, Settings, Code2, FlaskConical,
   Bell, LogOut, Trash2, AlertTriangle
@@ -16,7 +16,7 @@ const STATUS_COLORS: Record<string, string> = {
 };
 
 export default function RecruiterDashboard() {
-  const [projects, setProjects] = useState<RecruiterProject[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading]   = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   // Delete confirmation modal

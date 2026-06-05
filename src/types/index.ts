@@ -23,8 +23,10 @@ export interface RecruiterUser {
 
 export type User = PracticeUser | RecruiterUser;
 
-export interface Template {
+export interface Project {
   id: string;
+  isPublic: boolean;
+  ownerId?: string;
   name: string;
   description: string;
   readme: string;
@@ -35,8 +37,12 @@ export interface Template {
   dockerImage: string;
   startCommand: string;
   estimatedMinutes: number;
+  testCases: Record<string, unknown>;
+  status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
   thumbnailUrl?: string;
   order: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ProjectFile {
@@ -47,7 +53,7 @@ export interface ProjectFile {
   sizeBytes: number;
 }
 
-export interface Project {
+export interface ProjectSession {
   id: string;
   userId: string;
   templateId?: string;
@@ -90,27 +96,6 @@ export interface ProjectAccess {
   active: boolean;
   grantedAt: string;
   lastAccessedAt?: string;
-}
-
-export interface RecruiterProject {
-  id: string;
-  recruiterId: string;
-  name: string;
-  description: string;
-  templateId?: string;
-  readme?: string;
-  difficulty?: string;
-  tags?: string[];
-  language?: string;
-  category?: string;
-  estimatedMinutes?: number;
-  files: ProjectFile[];
-  testCases?: Record<string, unknown>;
-  dockerImage: string;
-  startCommand: string;
-  status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
-  createdAt: string;
-  updatedAt: string;
 }
 
 export interface ExecutionResult {

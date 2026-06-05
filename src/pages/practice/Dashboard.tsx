@@ -8,10 +8,10 @@ import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { LoadingSkeleton } from '../../components/ui/Spinner';
-import type { Template } from '../../types';
+import type { Project } from '../../types';
 import toast from 'react-hot-toast';
 
-// Mock templates removed. Expect data from backend.
+// Mock Projects removed. Expect data from backend.
 
 const DIFFICULTY_OPTIONS = ['All', 'Easy', 'Medium', 'Hard'];
 const CATEGORY_OPTIONS = ['All Topics', 'Frontend', 'Backend', 'Fullstack'];
@@ -67,8 +67,8 @@ export const PracticeDashboard: React.FC = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [dropdownOpen]);
 
-  const { data: templates, isLoading } = useQuery({
-    queryKey: ['templates'],
+  const { data: Projects, isLoading } = useQuery({
+    queryKey: ['Projects'],
     queryFn: () => projectService.getTemplates(),
     staleTime: 5 * 60 * 1000,
   });
@@ -76,7 +76,7 @@ export const PracticeDashboard: React.FC = () => {
   const createEmptyMutation = useMutation({
     mutationFn: ({ name, description }: { name: string; description: string }) =>
       projectService.createEmpty(name, description),
-    onSuccess: (project) => {
+    onSuccess: (project: any) => {
       toast.success('Project created!');
       queryClient.invalidateQueries({ queryKey: ['my-projects'] });
       navigate(`/practice/project/${project.id}`);
@@ -84,9 +84,9 @@ export const PracticeDashboard: React.FC = () => {
     onError: () => toast.error('Failed to create project'),
   });
 
-  const startTemplateMutation = useMutation({
-    mutationFn: (templateId: string) => projectService.createFromTemplate(templateId),
-    onSuccess: (project) => {
+  const startProjectMutation = useMutation({
+    mutationFn: (ProjectId: string) => projectService.createFromTemplate(ProjectId),
+    onSuccess: (project: any) => {
       toast.success('Project started!');
       navigate(`/practice/project/${project.id}`);
     },
@@ -94,8 +94,8 @@ export const PracticeDashboard: React.FC = () => {
   });
 
   const filtered = useMemo(() => {
-    const list = templates || [];
-    return list.filter((t) => {
+    const list = Projects || [];
+    return list.filter((t: any) => {
       const matchSearch = !search || t.name.toLowerCase().includes(search.toLowerCase()) || t.description.toLowerCase().includes(search.toLowerCase());
       const matchCat = category === 'All' || t.category?.toLowerCase() === category.toLowerCase();
       const matchLang = language === 'All' || t.language?.toLowerCase() === language.toLowerCase();
@@ -106,7 +106,7 @@ export const PracticeDashboard: React.FC = () => {
         (difficulty === 'Hard' && t.difficulty === 'HARD');
       return matchSearch && matchCat && matchLang && matchDiff;
     });
-  }, [templates, search, category, language, difficulty]);
+  }, [Projects, search, category, language, difficulty]);
 
   const displayName = user ? (user as { name: string }).name : 'Guest';
   const userEmail = user ? (user as { email?: string }).email ?? '' : '';
@@ -297,33 +297,33 @@ export const PracticeDashboard: React.FC = () => {
                     </td>
                   </tr>
                 ) : (
-                  filtered.map((template: Template) => (
-                    <tr key={template.id} id={`problem-row-${template.id}`}>
+                  filtered.map((Project: Project) => (
+                    <tr key={Project.id} id={`problem-row-${Project.id}`}>
                       <td>
                         <span className="lc-status-dot" title="Not completed" />
                       </td>
                       <td>
                         <button
                           className="lc-problem-title"
-                          onClick={() => startTemplateMutation.mutate(template.id)}
-                          id={`problem-title-${template.id}`}
+                          onClick={() => startProjectMutation.mutate(Project.id)}
+                          id={`problem-title-${Project.id}`}
                         >
-                          {template.name}
+                          {Project.name}
                         </button>
                         <div className="lc-tags">
-                          {template.tags?.map((tag) => (
+                          {Project.tags?.map((tag) => (
                             <span key={tag} className="lc-tag">{tag}</span>
                           ))}
                         </div>
                       </td>
                       <td>
-                        <span className={diffClass(template.difficulty)}>{diffLabel(template.difficulty)}</span>
+                        <span className={diffClass(Project.difficulty)}>{diffLabel(Project.difficulty)}</span>
                       </td>
                       <td className="lc-category-cell">
-                        {template.category ? template.category.charAt(0).toUpperCase() + template.category.slice(1) : '—'}
+                        {Project.category ? Project.category.charAt(0).toUpperCase() + Project.category.slice(1) : '—'}
                       </td>
-                      <td className="lc-lang-cell">{template.language}</td>
-                      <td className="lc-time-cell">{template.estimatedMinutes} min</td>
+                      <td className="lc-lang-cell">{Project.language}</td>
+                      <td className="lc-time-cell">{Project.estimatedMinutes} min</td>
                     </tr>
                   ))
                 )}

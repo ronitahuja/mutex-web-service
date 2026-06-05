@@ -2,7 +2,7 @@ import React from 'react';
 import { Clock, Tag } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { DifficultyBadge } from './ui/Badge';
-import type { Template } from '../types';
+import type { Project } from '../types';
 
 const languageColors: Record<string, string> = {
   javascript: '#f7df1e',
@@ -22,57 +22,57 @@ const categoryColors: Record<string, string> = {
 };
 
 interface ProjectCardProps {
-  template: Template;
+  Project: Project;
   onClick?: () => void;
 }
 
-export const ProjectCard: React.FC<ProjectCardProps> = ({ template, onClick }) => {
+export const ProjectCard: React.FC<ProjectCardProps> = ({ Project, onClick }) => {
   const navigate = useNavigate();
 
   const handleClick = () => {
     if (onClick) {
       onClick();
     } else {
-      navigate(`/practice?start=${template.id}`);
+      navigate(`/practice?start=${Project.id}`);
     }
   };
 
-  const langColor = languageColors[template.language?.toLowerCase()] || languageColors.default;
+  const langColor = languageColors[Project.language?.toLowerCase()] || languageColors.default;
 
   return (
     <div className="project-card" onClick={handleClick} role="button" tabIndex={0}
       onKeyDown={(e) => e.key === 'Enter' && handleClick()}
-      aria-label={`${template.name} - ${template.difficulty}`}
+      aria-label={`${Project.name} - ${Project.difficulty}`}
     >
       <div className="project-card-header">
-        <div className="project-card-lang-dot" style={{ backgroundColor: langColor }} title={template.language} />
-        <span className="project-card-category" style={{ color: categoryColors[template.category] || '#6b7280' }}>
-          {template.category}
+        <div className="project-card-lang-dot" style={{ backgroundColor: langColor }} title={Project.language} />
+        <span className="project-card-category" style={{ color: categoryColors[Project.category] || '#6b7280' }}>
+          {Project.category}
         </span>
-        <DifficultyBadge difficulty={template.difficulty} />
+        <DifficultyBadge difficulty={Project.difficulty} />
       </div>
 
-      <h3 className="project-card-title">{template.name}</h3>
-      <p className="project-card-desc">{template.description}</p>
+      <h3 className="project-card-title">{Project.name}</h3>
+      <p className="project-card-desc">{Project.description}</p>
 
       <div className="project-card-tags">
-        {template.tags.slice(0, 3).map((tag) => (
+        {Project.tags.slice(0, 3).map((tag) => (
           <span key={tag} className="project-card-tag">
             <Tag size={10} />
             {tag}
           </span>
         ))}
-        {template.tags.length > 3 && (
-          <span className="project-card-tag">+{template.tags.length - 3}</span>
+        {Project.tags.length > 3 && (
+          <span className="project-card-tag">+{Project.tags.length - 3}</span>
         )}
       </div>
 
       <div className="project-card-footer">
         <span className="project-card-time">
           <Clock size={13} />
-          {template.estimatedMinutes} min
+          {Project.estimatedMinutes} min
         </span>
-        <span className="project-card-lang">{template.language}</span>
+        <span className="project-card-lang">{Project.language}</span>
       </div>
     </div>
   );

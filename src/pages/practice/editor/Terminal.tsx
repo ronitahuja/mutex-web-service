@@ -82,22 +82,9 @@ export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady }) => {
       term.writeln('\r\n\x1b[90mDisconnected from container.\x1b[0m');
     };
 
-    let inputBuffer = '';
     term.onData((data) => {
-      if (data === '\r') {
-        term.write('\r\n');
-        if (ws.readyState === WebSocket.OPEN) {
-          ws.send(inputBuffer);
-        }
-        inputBuffer = '';
-      } else if (data === '\u007f') { // Backspace
-        if (inputBuffer.length > 0) {
-          inputBuffer = inputBuffer.slice(0, -1);
-          term.write('\b \b');
-        }
-      } else {
-        inputBuffer += data;
-        term.write(data);
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(data);
       }
     });
 

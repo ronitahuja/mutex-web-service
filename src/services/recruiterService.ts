@@ -1,18 +1,18 @@
 import api from './api';
-import type { RecruiterProject, ProjectAccess, UserLLMSettings } from '../types';
+import type { Project, ProjectAccess, UserLLMSettings } from '../types';
 
 export const recruiterService = {
-  getMyProjects: async (): Promise<RecruiterProject[]> => {
+  getMyProjects: async (): Promise<Project[]> => {
     const response = await api.get('/api/recruiter/projects');
     return response.data?.data ?? response.data;
   },
 
-  createProject: async (data: Partial<RecruiterProject>): Promise<RecruiterProject> => {
+  createProject: async (data: Partial<Project>): Promise<Project> => {
     const response = await api.post('/api/recruiter/projects', data);
     return response.data?.data ?? response.data;
   },
 
-  uploadProject: async (name: string, description: string, zipFile: File): Promise<RecruiterProject> => {
+  uploadProject: async (name: string, description: string, zipFile: File): Promise<Project> => {
     const formData = new FormData();
     formData.append('name', name);
     formData.append('description', description);
@@ -23,12 +23,12 @@ export const recruiterService = {
     return response.data?.data ?? response.data;
   },
 
-  generateWithAI: async (name: string, description: string, prompt: string): Promise<RecruiterProject> => {
+  generateWithAI: async (name: string, description: string, prompt: string): Promise<Project> => {
     const response = await api.post('/api/recruiter/projects/generate', { name, description, prompt });
     return response.data?.data ?? response.data;
   },
 
-  getProject: async (projectId: string): Promise<RecruiterProject> => {
+  getProject: async (projectId: string): Promise<Project> => {
     const response = await api.get(`/api/recruiter/projects/${projectId}`);
     return response.data?.data ?? response.data;
   },
@@ -52,7 +52,7 @@ export const recruiterService = {
     return response.data?.data?.key || response.data?.key;
   },
 
-  updateProject: async (projectId: string, data: Partial<RecruiterProject>): Promise<RecruiterProject> => {
+  updateProject: async (projectId: string, data: Partial<Project>): Promise<Project> => {
     const response = await api.put(`/api/recruiter/projects/${projectId}`, data);
     return response.data?.data ?? response.data;
   },
@@ -61,12 +61,12 @@ export const recruiterService = {
     await api.put(`/api/recruiter/projects/${projectId}/archive`);
   },
 
-  saveTestCase: async (projectId: string, tcId: string, tc: object): Promise<RecruiterProject> => {
+  saveTestCase: async (projectId: string, tcId: string, tc: object): Promise<Project> => {
     const response = await api.put(`/api/recruiter/projects/${projectId}/testcases/${tcId}`, tc);
     return response.data?.data ?? response.data;
   },
 
-  deleteTestCase: async (projectId: string, tcId: string): Promise<RecruiterProject> => {
+  deleteTestCase: async (projectId: string, tcId: string): Promise<Project> => {
     const response = await api.delete(`/api/recruiter/projects/${projectId}/testcases/${tcId}`);
     return response.data?.data ?? response.data;
   },

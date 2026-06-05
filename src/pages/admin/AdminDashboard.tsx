@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminService } from '../../services/adminService';
-import type { AdminTemplate, AdminRecruiter } from '../../services/adminService';
+import type { AdminRecruiter } from '../../services/adminService';
+import type { Project } from '../../types';
 import { useAdminStore } from '../../store/adminAuthStore';
 import {
   Code2, Plus, Edit2, Trash2, Eye, EyeOff,
@@ -23,7 +24,7 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<Tab>('challenges');
 
   // ── Challenges state ──
-  const [templates, setTemplates] = useState<AdminTemplate[]>([]);
+  const [projects, setprojects] = useState<Project[]>([]);
   const [loadingT, setLoadingT]   = useState(true);
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
@@ -43,7 +44,7 @@ export default function AdminDashboard() {
   const [recForm, setRecForm] = useState({ name: '', companyEmail: '', password: '', companyName: '', companyWebsite: '' });
   const [savingRec, setSavingRec] = useState(false);
 
-  useEffect(() => { loadTemplates(); }, []);
+  useEffect(() => { loadprojects(); }, []);
 
   useEffect(() => {
     if (activeTab === 'admins' && admins.length === 0)     loadAdmins();
@@ -51,9 +52,9 @@ export default function AdminDashboard() {
   }, [activeTab]);
 
   // ── loaders ──
-  const loadTemplates = async () => {
+  const loadprojects = async () => {
     setLoadingT(true);
-    try { setTemplates(await adminService.listTemplates()); }
+    try { setprojects(await adminService.listProjects()); }
     catch { toast.error('Failed to load challenges'); }
     finally { setLoadingT(false); }
   };
@@ -76,12 +77,12 @@ export default function AdminDashboard() {
   const handleToggle = async (id: string) => {
     try {
       const u = await adminService.toggleActive(id);
-      setTemplates(ts => ts.map(t => t.id === id ? u : t));
-      toast.success(u.active ? 'Published ✓' : 'Hidden');
+      setprojects(ts => ts.map(t => t.id === id ? u : t));
+      toast.success((u.status === 'ACTIVE') ? 'Published ✓' : 'Hidden');
     } catch { toast.error('Failed'); }
   };
 
-  const handleDeleteTemplate = async (id: string, name: string) => {
+  const handleDeleteproject = async (id: string, name: string) => {
     setDeleteTarget({ id, name });
   };
 
@@ -89,8 +90,8 @@ export default function AdminDashboard() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await adminService.deleteTemplate(deleteTarget.id);
-      setTemplates(ts => ts.filter(t => t.id !== deleteTarget.id));
+      await adminService.deleteProject(deleteTarget.id);
+      setprojects(ts => ts.filter(t => t.id !== deleteTarget.id));
       toast.success(`"${deleteTarget.name}" deleted`);
       setDeleteTarget(null);
     } catch { toast.error('Failed to delete'); }
@@ -150,7 +151,7 @@ export default function AdminDashboard() {
   };
 
   const TABS = [
-    { id: 'challenges' as Tab, label: 'Challenges', icon: <Code2 size={15} />, count: templates.length },
+    { id: 'challenges' as Tab, label: 'Challenges', icon: <Code2 size={15} />, count: projects.length },
     { id: 'admins'     as Tab, label: 'Admins',      icon: <ShieldCheck size={15} />, count: admins.length },
     { id: 'recruiters' as Tab, label: 'Recruiters',  icon: <Building2 size={15} />,  count: recruiters.length },
   ];
@@ -176,7 +177,7 @@ export default function AdminDashboard() {
           <div className="ad-nav-actions">
             <span className="ad-nav-admin">{admin?.name}</span>
             {activeTab === 'challenges' && (
-              <button className="ad-create-btn" onClick={() => navigate('/admin/templates/new')}>
+              <button className="ad-create-btn" onClick={() => navigate('/admin/projects/new')}>
                 <Plus size={15} /> New Challenge
               </button>
             )}
@@ -204,10 +205,10 @@ export default function AdminDashboard() {
           <>
             <div className="ad-stats">
               {[
-                { label: 'Total', value: templates.length, icon: <Layers size={18}/> },
-                { label: 'Published', value: templates.filter(t => t.active).length, icon: <Eye size={18}/> },
-                { label: 'Hidden', value: templates.filter(t => !t.active).length, icon: <EyeOff size={18}/> },
-                { label: 'Test Cases', value: templates.reduce((s, t) => s + Object.keys(t.testCases || {}).length, 0), icon: <FlaskConical size={18}/> },
+                { label: 'Total', value: projects.length, icon: <Layers size={18}/> },
+                { label: 'Published', value: projects.filter(t => (t.status === 'ACTIVE')).length, icon: <Eye size={18}/> },
+                { label: 'Hidden', value: projects.filter(t => !(t.status === 'ACTIVE')).length, icon: <EyeOff size={18}/> },
+                { label: 'Test Cases', value: projects.reduce((s, t) => s + Object.keys(t.testCases || {}).length, 0), icon: <FlaskConical size={18}/> },
               ].map(s => (
                 <div key={s.label} className="ad-stat">
                   <div className="ad-stat-icon">{s.icon}</div>
@@ -222,12 +223,12 @@ export default function AdminDashboard() {
                 <p className="ad-table-sub">Appear in the student challenge list at <code>/practice</code></p>
               </div>
               {loadingT ? <div className="ad-loading">Loading…</div>
-              : templates.length === 0 ? (
+              : projects.length === 0 ? (
                 <div className="ad-empty">
                   <Zap size={40} className="ad-empty-icon" />
                   <p className="ad-empty-title">No challenges yet</p>
                   <p className="ad-empty-sub">Click "New Challenge" to create the first one.</p>
-                  <button className="ad-create-btn" onClick={() => navigate('/admin/templates/new')}>
+                  <button className="ad-create-btn" onClick={() => navigate('/admin/projects/new')}>
                     <Plus size={15}/> Create Challenge
                   </button>
                 </div>
@@ -239,7 +240,7 @@ export default function AdminDashboard() {
                     <th>Time</th><th>Status</th><th />
                   </tr></thead>
                   <tbody>
-                    {templates.map((t, i) => (
+                    {projects.map((t, i) => (
                       <tr key={t.id} className="ad-row">
                         <td className="ad-td-order">{t.order || i+1}</td>
                         <td className="ad-td-name">
@@ -257,13 +258,13 @@ export default function AdminDashboard() {
                         <td><span className="ad-tc-count"><FlaskConical size={12}/>{Object.keys(t.testCases||{}).length}</span></td>
                         <td className="ad-td-text"><Clock size={12} style={{display:'inline',marginRight:4}}/>{t.estimatedMinutes}m</td>
                         <td>
-                          <button className={`ad-status-btn ${t.active?'ad-status-btn--active':'ad-status-btn--hidden'}`} onClick={()=>handleToggle(t.id)}>
-                            {t.active ? <><Eye size={11}/>Published</> : <><EyeOff size={11}/>Hidden</>}
+                          <button className={`ad-status-btn ${(t.status === 'ACTIVE')?'ad-status-btn--active':'ad-status-btn--hidden'}`} onClick={()=>handleToggle(t.id)}>
+                            {(t.status === 'ACTIVE') ? <><Eye size={11}/>Published</> : <><EyeOff size={11}/>Hidden</>}
                           </button>
                         </td>
                         <td className="ad-td-actions">
                           <button className="ad-action-btn" title="Edit" onClick={()=>navigate(`/admin/templates/${t.id}`)}><Edit2 size={15}/></button>
-                          <button className="ad-action-btn ad-action-btn--danger" title="Delete" onClick={()=>handleDeleteTemplate(t.id,t.name)}><Trash2 size={15}/></button>
+                          <button className="ad-action-btn ad-action-btn--danger" title="Delete" onClick={()=>handleDeleteproject(t.id,t.name)}><Trash2 size={15}/></button>
                         </td>
                       </tr>
                     ))}

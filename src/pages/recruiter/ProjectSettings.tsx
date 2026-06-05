@@ -2,9 +2,9 @@ import React, { useEffect, useState, useCallback } from 'react';
 import JSZip from 'jszip';
 import { useNavigate, useParams } from 'react-router-dom';
 import { recruiterService } from '../../services/recruiterService';
-import type { RecruiterProject } from '../../types';
+import type { Project } from '../../types';
 import {
-  ArrowLeft, Save, Plus, Trash2, Edit2, X,
+  ArrowLeft, Plus, Trash2, Edit2, X,
   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
   File, Folder, FolderOpen, ChevronRight, Download, UserPlus,
 } from 'lucide-react';
@@ -222,12 +222,14 @@ interface TC {
   id: string; name: string; type: TestType;
   method?: string; endpoint?: string; expectedStatus?: number; expectedBodyContains?: string;
   command?: string; expectedExitCode?: number; path?: string; timeoutSeconds?: number;
+  isPublic?: boolean;
 }
 const emptyTC = (): TC => ({
   id: `tc_${Date.now()}`, name: '', type: 'http',
   method: 'GET', endpoint: 'http://localhost:3000/',
   expectedStatus: 200, expectedBodyContains: '',
   command: '', expectedExitCode: 0, path: '', timeoutSeconds: 30,
+  isPublic: true,
 });
 
 const TYPE_META = {
@@ -239,12 +241,12 @@ const TYPE_META = {
 /* ── tabs ── */
 type Tab = 'info' | 'testcases' | 'files' | 'candidates';
 
-const emptyTemplate = (): Partial<RecruiterProject> => ({
+const emptyTemplate = (): Partial<Project> => ({
   name: '', description: '', readme: '',
   difficulty: 'MEDIUM', category: 'backend', language: 'JavaScript',
   tags: [], dockerImage: 'node:18-alpine', startCommand: 'npm start',
   estimatedMinutes: 45,
-  files: [], testCases: {},
+  testCases: {},
 });
 
 export default function ProjectSettings() {
@@ -252,7 +254,7 @@ export default function ProjectSettings() {
   const isNew    = id === 'new';
   const navigate = useNavigate();
 
-  const [form, setForm]         = useState<Partial<RecruiterProject>>(emptyTemplate());
+  const [form, setForm]         = useState<Partial<Project>>(emptyTemplate());
   const [activeTab, setTab]     = useState<Tab>('info');
   const [saving, setSaving]     = useState(false);
   const [loading, setLoading]   = useState(!isNew);
@@ -295,7 +297,7 @@ export default function ProjectSettings() {
           ...form,
           tags: tagsStr.split(',').map(s => s.trim()).filter(Boolean),
           testCases: Object.fromEntries(testCases.map(t => [t.id, t])),
-          status: 'DRAFT',
+          status: 'DRAFT' as const,
         };
         const created = await recruiterService.createProject(payload);
         setForm(created);
@@ -321,7 +323,7 @@ export default function ProjectSettings() {
       const currentId = form.id || id;
       const updated = currentId && currentId !== 'new'
         ? await recruiterService.updateProject(currentId, payload)
-        : await recruiterService.createProject({ ...payload, status: 'DRAFT' });
+        : await recruiterService.createProject({ ...payload, status: 'DRAFT' as const });
       setForm(updated);
       if (!silent) toast.success('Draft saved');
       if (!currentId || currentId === 'new') {
@@ -343,7 +345,7 @@ export default function ProjectSettings() {
         ...form,
         tags: tagsStr.split(',').map(s => s.trim()).filter(Boolean),
         testCases: Object.fromEntries(testCases.map(t => [t.id, t])),
-        status: 'ACTIVE',
+        status: 'ACTIVE' as const,
       };
       const currentId = form.id || (id !== 'new' ? id : undefined);
       const updated = currentId
@@ -497,15 +499,15 @@ export default function ProjectSettings() {
                   <h3 className="ps-settings-card-title" style={{ marginBottom: 16 }}>Basic Info</h3>
                   <div className="ps-field">
                     <label className="ps-label">Challenge Name <span className="ps-required">*</span></label>
-                    <input className="ps-input" placeholder="Fix the Memory Leak" value={form.name || ''} onChange={e => setForm({ ...form, name: e.target.value })} />
+                    <input className="ps-input" placeholder="Fix the Memory Leak" value={form.name || ''} onChange={e => setForm({ ...form, name: e.target.value as any })} />
                   </div>
                   <div className="ps-field" style={{ marginTop: 14 }}>
                     <label className="ps-label">Short Description</label>
-                    <textarea className="ps-input ad-textarea" rows={2} placeholder="One-line description for the challenge list" value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value })} />
+                    <textarea className="ps-input ad-textarea" rows={2} placeholder="One-line description for the challenge list" value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value as any })} />
                   </div>
                   <div className="ps-field" style={{ marginTop: 14 }}>
                     <label className="ps-label">README (Markdown)</label>
-                    <textarea className="ps-input ps-input--mono ad-textarea" rows={8} placeholder="## Challenge Title&#10;&#10;Describe the bug to fix..." value={form.readme || ''} onChange={e => setForm({ ...form, readme: e.target.value })} />
+                    <textarea className="ps-input ps-input--mono ad-textarea" rows={8} placeholder="## Challenge Title&#10;&#10;Describe the bug to fix..." value={form.readme || ''} onChange={e => setForm({ ...form, readme: e.target.value as any })} />
                   </div>
                   <div className="ps-field" style={{ marginTop: 14 }}>
                     <label className="ps-label">Tags <span className="ps-optional">(comma separated)</span></label>
@@ -523,7 +525,7 @@ export default function ProjectSettings() {
                     <div className="ps-field ps-field--sm">
                       <label className="ps-label">Difficulty</label>
                       <div className="ps-select-wrap">
-                        <select className="ps-select" value={form.difficulty || 'MEDIUM'} onChange={e => setForm({ ...form, difficulty: e.target.value })}>
+                        <select className="ps-select" value={form.difficulty || 'MEDIUM'} onChange={e => setForm({ ...form, difficulty: e.target.value as any })}>
                           <option>EASY</option><option>MEDIUM</option><option>HARD</option>
                         </select>
                         <ChevronDown size={13} className="ps-select-icon" />
@@ -532,7 +534,7 @@ export default function ProjectSettings() {
                     <div className="ps-field ps-field--sm">
                       <label className="ps-label">Category</label>
                       <div className="ps-select-wrap">
-                        <select className="ps-select" value={form.category || 'backend'} onChange={e => setForm({ ...form, category: e.target.value })}>
+                        <select className="ps-select" value={form.category || 'backend'} onChange={e => setForm({ ...form, category: e.target.value as any })}>
                           <option value="backend">Backend</option>
                           <option value="frontend">Frontend</option>
                           <option value="fullstack">Fullstack</option>
@@ -546,7 +548,7 @@ export default function ProjectSettings() {
                     <div className="ps-field ps-field--grow">
                       <label className="ps-label">Language</label>
                       <div className="ps-select-wrap">
-                        <select className="ps-select" value={form.language || 'JavaScript'} onChange={e => setForm({ ...form, language: e.target.value })}>
+                        <select className="ps-select" value={form.language || 'JavaScript'} onChange={e => setForm({ ...form, language: e.target.value as any })}>
                           {['JavaScript','TypeScript','Python','Go','Java','Rust','C++'].map(l => <option key={l}>{l}</option>)}
                         </select>
                         <ChevronDown size={13} className="ps-select-icon" />
@@ -554,17 +556,17 @@ export default function ProjectSettings() {
                     </div>
                     <div className="ps-field ps-field--sm">
                       <label className="ps-label">Est. Minutes</label>
-                      <input className="ps-input" type="number" value={form.estimatedMinutes || 45} onChange={e => setForm({ ...form, estimatedMinutes: +e.target.value })} />
+                      <input className="ps-input" type="number" value={form.estimatedMinutes || 45} onChange={e => setForm({ ...form, estimatedMinutes: +e.target.value as any })} />
                     </div>
                   </div>
 
                   <div className="ps-field" style={{ marginTop: 14 }}>
                     <label className="ps-label">Docker Image</label>
-                    <input className="ps-input ps-input--mono" placeholder="node:18-alpine" value={form.dockerImage || ''} onChange={e => setForm({ ...form, dockerImage: e.target.value })} />
+                    <input className="ps-input ps-input--mono" placeholder="node:18-alpine" value={form.dockerImage || ''} onChange={e => setForm({ ...form, dockerImage: e.target.value as any })} />
                   </div>
                   <div className="ps-field" style={{ marginTop: 14 }}>
                     <label className="ps-label">Start Command</label>
-                    <input className="ps-input ps-input--mono" placeholder="npm start" value={form.startCommand || ''} onChange={e => setForm({ ...form, startCommand: e.target.value })} />
+                    <input className="ps-input ps-input--mono" placeholder="npm start" value={form.startCommand || ''} onChange={e => setForm({ ...form, startCommand: e.target.value as any })} />
                   </div>
                 </div>
               </div>
@@ -633,7 +635,7 @@ export default function ProjectSettings() {
                   <div className="ps-drawer-body">
                     <div className="ps-field">
                       <label className="ps-label">Name <span className="ps-required">*</span></label>
-                      <input className="ps-input" placeholder="GET /health returns 200" value={editingTC.name} onChange={e => setEditingTC({ ...editingTC, name: e.target.value })} />
+                      <input className="ps-input" placeholder="GET /health returns 200" value={editingTC.name} onChange={e => setEditingTC({ ...editingTC, name: e.target.value as any })} />
                     </div>
                     <div className="ps-field">
                       <label className="ps-label">Type</label>
@@ -650,7 +652,7 @@ export default function ProjectSettings() {
                         <div className="ps-field ps-field--sm">
                           <label className="ps-label">Method</label>
                           <div className="ps-select-wrap">
-                            <select className="ps-select" value={editingTC.method} onChange={e => setEditingTC({ ...editingTC, method: e.target.value })}>
+                            <select className="ps-select" value={editingTC.method} onChange={e => setEditingTC({ ...editingTC, method: e.target.value as any })}>
                               {['GET','POST','PUT','DELETE','PATCH'].map(m => <option key={m}>{m}</option>)}
                             </select>
                             <ChevronDown size={13} className="ps-select-icon"/>
@@ -658,47 +660,63 @@ export default function ProjectSettings() {
                         </div>
                         <div className="ps-field ps-field--grow">
                           <label className="ps-label">Endpoint URL</label>
-                          <input className="ps-input" placeholder="http://localhost:3000/api/data" value={editingTC.endpoint} onChange={e => setEditingTC({ ...editingTC, endpoint: e.target.value })} />
+                          <input className="ps-input" placeholder="http://localhost:3000/api/data" value={editingTC.endpoint} onChange={e => setEditingTC({ ...editingTC, endpoint: e.target.value as any })} />
                         </div>
                       </div>
                       <div className="ps-field-row">
                         <div className="ps-field ps-field--sm">
                           <label className="ps-label">Expected Status</label>
-                          <input className="ps-input" type="number" value={editingTC.expectedStatus} onChange={e => setEditingTC({ ...editingTC, expectedStatus: +e.target.value })} />
+                          <input className="ps-input" type="number" value={editingTC.expectedStatus} onChange={e => setEditingTC({ ...editingTC, expectedStatus: +e.target.value as any })} />
                         </div>
                         <div className="ps-field ps-field--grow">
                           <label className="ps-label">Expected Output Substring <span className="ps-optional">(optional)</span></label>
-                          <input className="ps-input" placeholder='"success": true' value={editingTC.expectedBodyContains} onChange={e => setEditingTC({ ...editingTC, expectedBodyContains: e.target.value })} />
+                          <input className="ps-input" placeholder='"success": true' value={editingTC.expectedBodyContains} onChange={e => setEditingTC({ ...editingTC, expectedBodyContains: e.target.value as any })} />
                         </div>
                       </div>
                     </>)}
                     {editingTC.type === 'command' && (<>
                       <div className="ps-field">
                         <label className="ps-label">Command</label>
-                        <input className="ps-input ps-input--mono" placeholder="node test/memory.js" value={editingTC.command} onChange={e => setEditingTC({ ...editingTC, command: e.target.value })} />
+                        <input className="ps-input ps-input--mono" placeholder="node test/memory.js" value={editingTC.command} onChange={e => setEditingTC({ ...editingTC, command: e.target.value as any })} />
                         <p className="ps-hint">Runs inside /workspace in Docker container</p>
                       </div>
                       <div className="ps-field-row">
                         <div className="ps-field ps-field--sm">
                           <label className="ps-label">Expected Exit Code</label>
-                          <input className="ps-input" type="number" value={editingTC.expectedExitCode} onChange={e => setEditingTC({ ...editingTC, expectedExitCode: +e.target.value })} />
+                          <input className="ps-input" type="number" value={editingTC.expectedExitCode} onChange={e => setEditingTC({ ...editingTC, expectedExitCode: +e.target.value as any })} />
                         </div>
                         <div className="ps-field ps-field--grow">
                           <label className="ps-label">Output Contains <span className="ps-optional">(optional)</span></label>
-                          <input className="ps-input" placeholder="PASS" value={editingTC.expectedBodyContains} onChange={e => setEditingTC({ ...editingTC, expectedBodyContains: e.target.value })} />
+                          <input className="ps-input" placeholder="PASS" value={editingTC.expectedBodyContains} onChange={e => setEditingTC({ ...editingTC, expectedBodyContains: e.target.value as any })} />
                         </div>
                       </div>
                     </>)}
                     {editingTC.type === 'file_exists' && (
                       <div className="ps-field">
                         <label className="ps-label">File Path</label>
-                        <input className="ps-input ps-input--mono" placeholder="src/server.js" value={editingTC.path} onChange={e => setEditingTC({ ...editingTC, path: e.target.value })} />
+                        <input className="ps-input ps-input--mono" placeholder="src/server.js" value={editingTC.path} onChange={e => setEditingTC({ ...editingTC, path: e.target.value as any })} />
                         <p className="ps-hint">Relative to /workspace in the container</p>
                       </div>
                     )}
-                    <div className="ps-field ps-field--sm">
-                      <label className="ps-label">Timeout (seconds)</label>
-                      <input className="ps-input" type="number" value={editingTC.timeoutSeconds} onChange={e => setEditingTC({ ...editingTC, timeoutSeconds: +e.target.value })} />
+                    <div className="ps-field-row">
+                      <div className="ps-field ps-field--sm">
+                        <label className="ps-label">Timeout (seconds)</label>
+                        <input className="ps-input" type="number" value={editingTC.timeoutSeconds} onChange={e => setEditingTC({ ...editingTC, timeoutSeconds: +e.target.value as any })} />
+                      </div>
+                      <div className="ps-field ps-field--grow">
+                        <label className="ps-label">Visibility</label>
+                        <div style={{ display: 'flex', alignItems: 'center', height: '38px' }}>
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', color: '#fff' }}>
+                            <input 
+                              type="checkbox" 
+                              checked={editingTC.isPublic !== false} 
+                              onChange={e => setEditingTC({ ...editingTC, isPublic: e.target.checked })} 
+                              style={{ width: '16px', height: '16px', accentColor: '#7ec8e3', cursor: 'pointer' }}
+                            />
+                            {editingTC.isPublic !== false ? 'Public (Visible to candidates)' : 'Private (Hidden from candidates)'}
+                          </label>
+                        </div>
+                      </div>
                     </div>
                   </div>
                   <div className="ps-drawer-footer">
@@ -796,11 +814,6 @@ export default function ProjectSettings() {
                     }}
                   />
                 </label>
-                <button className="ps-add-btn" onClick={() => {
-                  const path = prompt('File path (e.g. src/server.js):');
-                  if (!path) return;
-                  setForm(f => ({ ...f, files: [...(f.files || []), { path, content: '', language: 'javascript', isDirectory: false, sizeBytes: 0 }] }));
-                }}><Plus size={14}/> Add File</button>
               </div>
             </div>
             <div className="ad-file-list">
@@ -808,36 +821,13 @@ export default function ProjectSettings() {
                 <SimpleFileExplorer paths={fileTree} templateId={form.id || id || ""} onDelete={(deletedPaths) => { setFileTree(prev => prev.filter(p => !deletedPaths.includes(p))); }} />
               )}
               
-              {fileTree.length > 0 && form.files && form.files.length > 0 && (
-                <h3 className="ps-section-title" style={{ marginTop: '24px', fontSize: '14px' }}>Manual Override Files</h3>
-              )}
-
-              {(form.files || []).length === 0 && fileTree.length === 0 ? (
+              {fileTree.length === 0 && (
                 <div className="ps-empty">
                   <FileSearch size={36} className="ps-empty-icon"/>
                   <p className="ps-empty-title">No starter files yet</p>
-                  <p className="ps-empty-sub">Add files that contain the buggy code students need to fix.</p>
+                  <p className="ps-empty-sub">Add a zip or folder containing the buggy code students need to fix.</p>
                 </div>
-              ) : (form.files || []).map((file, i) => (
-                <div key={i} className="ad-file-card">
-                  <div className="ad-file-header">
-                    <code className="ad-file-path">{file.path}</code>
-                    <button className="ps-tc-btn ps-tc-btn--danger" onClick={() =>
-                      setForm(f => ({ ...f, files: f.files?.filter((_, j) => j !== i) }))
-                    }><Trash2 size={13}/></button>
-                  </div>
-                  <textarea
-                    className="ps-input ps-input--mono ad-file-editor"
-                    rows={12}
-                    value={file.content}
-                    onChange={e => setForm(f => ({
-                      ...f,
-                      files: f.files?.map((fl, j) => j === i ? { ...fl, content: e.target.value } : fl)
-                    }))}
-                    placeholder="// file content..."
-                  />
-                </div>
-              ))}
+              )}
             </div>
           </div>
         )}

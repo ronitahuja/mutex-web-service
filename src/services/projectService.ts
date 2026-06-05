@@ -1,5 +1,5 @@
 import api from './api';
-import type { Project, Template, ExecutionResult } from '../types';
+import type { Project, ProjectSession, ExecutionResult } from '../types';
 
 export const projectService = {
   getTemplates: async (filters?: {
@@ -7,28 +7,29 @@ export const projectService = {
     language?: string;
     difficulty?: string;
     search?: string;
-  }): Promise<Template[]> => {
+  }): Promise<Project[]> => {
+    // Uses the generic GET /api/templates alias or /api/projects which returns public templates
     const response = await api.get('/api/templates', { params: filters });
     return response.data?.data ?? response.data;
   },
 
-  getMyProjects: async (): Promise<Project[]> => {
+  getMyProjects: async (): Promise<ProjectSession[]> => {
     const response = await api.get('/api/practice/projects');
     return response.data?.data ?? response.data;
   },
 
-  createFromTemplate: async (templateId: string): Promise<Project> => {
+  createFromTemplate: async (templateId: string): Promise<ProjectSession> => {
     // We must provide a name as it's @NotBlank in CreateProjectRequest
     const response = await api.post('/api/practice/projects', { templateId, name: 'Challenge Attempt' });
     return response.data?.data ?? response.data;
   },
 
-  createEmpty: async (name: string, description: string): Promise<Project> => {
+  createEmpty: async (name: string, description: string): Promise<ProjectSession> => {
     const response = await api.post('/api/practice/projects', { name, description });
     return response.data?.data ?? response.data;
   },
 
-  getProject: async (projectId: string): Promise<Project> => {
+  getProject: async (projectId: string): Promise<ProjectSession> => {
     const response = await api.get(`/api/practice/projects/${projectId}`);
     return response.data?.data ?? response.data;
   },
@@ -56,4 +57,3 @@ export const projectService = {
     await api.put(`/api/practice/projects/${projectId}/timer`, { elapsedSeconds });
   },
 };
-

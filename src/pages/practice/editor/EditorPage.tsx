@@ -13,6 +13,7 @@ import { SubmitModal } from './SubmitModal';
 import { Timer } from './Timer';
 import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
+import toast from 'react-hot-toast';
 
 // No mock projects. Fallback handled by UI state.
 
@@ -55,13 +56,36 @@ export const EditorPage: React.FC = () => {
     },
   });
 
+  const toastIdRef = React.useRef<string | null>(null);
+
   useEffect(() => {
     if (project) {
       setElapsed(project.elapsedSeconds || 0);
-      start();
     }
     return () => { reset(); };
   }, [project]);
+
+  useEffect(() => {
+    if (isContainerReady) {
+      start();
+      if (toastIdRef.current) {
+        toast.dismiss(toastIdRef.current);
+        toastIdRef.current = null;
+        toastIdRef.current = null;
+      }
+      toast.success('Connected to container!');
+    } else {
+      if (!toastIdRef.current) {
+        toastIdRef.current = toast.loading('Connecting to container...', { duration: Infinity });
+      }
+    }
+    return () => {
+      if (toastIdRef.current) {
+        toast.dismiss(toastIdRef.current);
+        toastIdRef.current = null;
+      }
+    };
+  }, [isContainerReady]);
 
 
 

@@ -1,24 +1,7 @@
 import adminApi from './adminAuthService';
+import type { Project } from '../types';
 
 const BASE = '/api/admin';
-
-export type AdminTemplate = {
-  id: string;
-  name: string;
-  description: string;
-  readme: string;
-  difficulty: string;
-  tags: string[];
-  language: string;
-  category: string;
-  files: { path: string; content: string; language: string; isDirectory: boolean }[];
-  testCases: Record<string, any>;
-  dockerImage: string;
-  startCommand: string;
-  estimatedMinutes: number;
-  active: boolean;
-  order: number;
-};
 
 export type AdminRecruiter = {
   id: string;
@@ -31,58 +14,62 @@ export type AdminRecruiter = {
 };
 
 export const adminService = {
-  // ── Templates ──────────────────────────────────────────────────
-  listTemplates: async (): Promise<AdminTemplate[]> => {
-    const res = await adminApi.get(`${BASE}/templates`);
+  // ─── Projects ─────────────────────────────────────────────────────────────
+  listProjects: async (): Promise<Project[]> => {
+    const res = await adminApi.get(`${BASE}/projects`);
     return res.data;
   },
-  getTemplate: async (id: string): Promise<AdminTemplate> => {
-    const res = await adminApi.get(`${BASE}/templates/${id}`);
+  getProject: async (id: string): Promise<Project> => {
+    const res = await adminApi.get(`${BASE}/projects/${id}`);
     return res.data;
   },
-  getTemplateFileContent: async (id: string, filePath: string): Promise<string> => {
-    const res = await adminApi.get(`${BASE}/templates/${id}/file-content`, { params: { path: filePath } });
+  getProjectFileContent: async (id: string, filePath: string): Promise<string> => {
+    const res = await adminApi.get(`${BASE}/projects/${id}/file-content`, { params: { path: filePath } });
     return res.data.data ?? '';
   },
-  getTemplateFileTree: async (id: string): Promise<string[]> => {
-    const res = await adminApi.get(`${BASE}/templates/${id}/files-tree`);
+  getProjectFileTree: async (id: string): Promise<string[]> => {
+    const res = await adminApi.get(`${BASE}/projects/${id}/files-tree`);
     return res.data.data;
   },
-  uploadTemplateFiles: async (id: string, zipBlob: Blob): Promise<string> => {
+  uploadProjectFiles: async (id: string, zipBlob: Blob): Promise<string> => {
     const formData = new FormData();
     formData.append('file', zipBlob, `${id}.zip`);
-    const res = await adminApi.post(`${BASE}/templates/${id}/upload`, formData, {
+    const res = await adminApi.post(`${BASE}/projects/${id}/upload`, formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     });
     return res.data.data?.key || res.data.key;
   },
-  createTemplate: async (t: Partial<AdminTemplate>): Promise<AdminTemplate> => {
-    const res = await adminApi.post(`${BASE}/templates`, t);
+  createProject: async (t: Partial<Project>): Promise<Project> => {
+    const res = await adminApi.post(`${BASE}/projects`, t);
     return res.data.data ?? res.data;
   },
-  updateTemplate: async (id: string, t: Partial<AdminTemplate>): Promise<AdminTemplate> => {
-    const res = await adminApi.put(`${BASE}/templates/${id}`, t);
+  generateProject: async (description: string, dockerImage: string, difficulty: string, category: string, language: string): Promise<Project> => {
+    const res = await adminApi.post(`${BASE}/projects/generate`, { description, dockerImage, difficulty, category, language });
     return res.data.data ?? res.data;
   },
-  toggleActive: async (id: string): Promise<AdminTemplate> => {
-    const res = await adminApi.patch(`${BASE}/templates/${id}/toggle`);
+  updateProject: async (id: string, t: Partial<Project>): Promise<Project> => {
+    const res = await adminApi.put(`${BASE}/projects/${id}`, t);
     return res.data.data ?? res.data;
   },
-  deleteTemplate: async (id: string): Promise<void> => {
-    await adminApi.delete(`${BASE}/templates/${id}`);
-  },
-  saveTestCase: async (templateId: string, tcId: string, tc: object): Promise<AdminTemplate> => {
-    const res = await adminApi.put(`${BASE}/templates/${templateId}/testcases/${tcId}`, tc);
+  toggleActive: async (id: string): Promise<Project> => {
+    const res = await adminApi.patch(`${BASE}/projects/${id}/toggle`);
     return res.data.data ?? res.data;
   },
-  deleteTestCase: async (templateId: string, tcId: string): Promise<AdminTemplate> => {
-    const res = await adminApi.delete(`${BASE}/templates/${templateId}/testcases/${tcId}`);
+  deleteProject: async (id: string): Promise<void> => {
+    await adminApi.delete(`${BASE}/projects/${id}`);
+  },
+  saveTestCase: async (projectId: string, tcId: string, tc: object): Promise<Project> => {
+    const res = await adminApi.put(`${BASE}/projects/${projectId}/testcases/${tcId}`, tc);
+    return res.data.data ?? res.data;
+  },
+  deleteTestCase: async (projectId: string, tcId: string): Promise<Project> => {
+    const res = await adminApi.delete(`${BASE}/projects/${projectId}/testcases/${tcId}`);
     return res.data.data ?? res.data;
   },
 
-  // ── Recruiters ─────────────────────────────────────────────────
+  // ─── Recruiters ─────────────────────────────────────────────────────────
   listRecruiters: async (): Promise<AdminRecruiter[]> => {
     const res = await adminApi.get(`${BASE}/recruiters`);
     return res.data;
@@ -98,7 +85,7 @@ export const adminService = {
     await adminApi.delete(`${BASE}/recruiters/${id}`);
   },
 
-  // ── Admins (via auth controller) ───────────────────────────────
+  // ─── Admins (via auth controller) ──────────────────────────────────────
   listAdmins: async () => {
     const res = await adminApi.get('/api/admin/auth/users');
     return res.data as { id: string; email: string; name: string; createdBy: string; createdAt: string }[];
