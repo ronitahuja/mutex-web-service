@@ -2,11 +2,12 @@ import React, { useEffect, useState, useCallback } from 'react';
 import JSZip from 'jszip';
 import { useNavigate, useParams } from 'react-router-dom';
 import { recruiterService } from '../../services/recruiterService';
+import { ScreenRecordingModal } from '../../components/ScreenRecordingModal';
 import type { Project } from '../../types';
 import {
   ArrowLeft, Plus, Trash2, Edit2, X,
   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
-  File, Folder, FolderOpen, ChevronRight, Download, UserPlus,
+  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -136,11 +137,16 @@ const SimpleFileExplorer: React.FC<{
     }
   }, [templateId, editedFiles]);
 
-  const handleSaveEdit = () => {
+  const handleSaveEdit = async () => {
     if (!openFile) return;
-    setEditedFiles(prev => ({ ...prev, [openFile.path]: editedContent }));
-    setOpenFile(prev => prev ? { ...prev, content: editedContent } : null);
-    toast.success('Changes saved locally');
+    try {
+      await recruiterService.updateProjectFile(templateId, openFile.path, editedContent);
+      setEditedFiles(prev => ({ ...prev, [openFile.path]: editedContent }));
+      setOpenFile(prev => prev ? { ...prev, content: editedContent } : null);
+      toast.success('File updated and synced to candidates!');
+    } catch (error) {
+      toast.error('Failed to sync file update.');
+    }
   };
 
   const handleDownload = async () => {
@@ -259,7 +265,9 @@ export default function ProjectSettings() {
   const [saving, setSaving]     = useState(false);
   const [loading, setLoading]   = useState(!isNew);
   const [inviteEmail, setInviteEmail] = useState('');
+  const [pendingEmails, setPendingEmails] = useState<string[]>([]);
   const [inviting, setInviting] = useState(false);
+  const [viewingCandidate, setViewingCandidate] = useState<string | null>(null);
 
   // Test case drawer
   const [testCases, setTestCases]   = useState<TC[]>([]);
@@ -275,12 +283,15 @@ export default function ProjectSettings() {
     if (!isNew && id) {
       Promise.all([
         recruiterService.getProject(id),
-        recruiterService.getProjectFileTree(id).catch(() => [])
-      ]).then(([t, tree]) => {
+        recruiterService.getProjectFileTree(id).catch(() => []),
+        recruiterService.getCandidates(id).catch(() => [])
+      ]).then(([t, tree, cands]) => {
         setForm({ ...emptyTemplate(), ...t });
         setTagsStr((t.tags || []).join(', '));
         setTestCases(Object.values(t.testCases || {}) as TC[]);
         setFileTree(tree || []);
+        // Only show active candidates
+        setCandidates((cands || []).filter((c: any) => c.active !== false));
         setLoading(false);
       }).catch(() => { toast.error('Challenge not found'); navigate('/recruiter'); });
     } else {
@@ -397,21 +408,50 @@ export default function ProjectSettings() {
     toast.success('Removed');
   };
 
-  const handleInviteCandidate = async () => {
-    if (!inviteEmail) return;
+  const handleRevokeAccess = async (email: string) => {
+    if (!form.id) return;
+    try {
+      await recruiterService.revokeAccess(form.id, email);
+      // Remove immediately from UI — don't wait for re-fetch
+      setCandidates(prev => prev.filter(c => c.userEmail !== email));
+      toast.success('Access revoked');
+    } catch {
+      toast.error('Failed to revoke access');
+    }
+  };
+
+  const addToPending = () => {
+    const email = inviteEmail.trim().toLowerCase();
+    if (!email) return;
+    // Basic email validation
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    if (pendingEmails.includes(email)) {
+      toast.error('Email already added');
+      return;
+    }
+    setPendingEmails(prev => [...prev, email]);
+    setInviteEmail('');
+  };
+
+  const handleInviteAll = async () => {
+    if (pendingEmails.length === 0) return;
     if (!form.id) {
-      toast.error('Please click Create to save the challenge before inviting candidates.', { id: 'invite' });
+      toast.error('Please save the challenge before inviting candidates.', { id: 'invite' });
       return;
     }
     setInviting(true);
     try {
-      await recruiterService.inviteCandidate(form.id, inviteEmail);
-      toast.success('Candidate invited successfully');
+      await recruiterService.inviteCandidates(form.id, pendingEmails);
+      toast.success(`${pendingEmails.length} candidate${pendingEmails.length > 1 ? 's' : ''} invited successfully`);
+      setPendingEmails([]);
       setInviteEmail('');
       const updatedCandidates = await recruiterService.getCandidates(form.id);
-      setCandidates(updatedCandidates);
+      setCandidates((updatedCandidates || []).filter((c: any) => c.active !== false));
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to invite candidate');
+      toast.error(err.response?.data?.message || 'Failed to invite candidates');
     } finally {
       setInviting(false);
     }
@@ -818,7 +858,21 @@ export default function ProjectSettings() {
             </div>
             <div className="ad-file-list">
               {fileTree.length > 0 && (
-                <SimpleFileExplorer paths={fileTree} templateId={form.id || id || ""} onDelete={(deletedPaths) => { setFileTree(prev => prev.filter(p => !deletedPaths.includes(p))); }} />
+                <SimpleFileExplorer 
+                  paths={fileTree} 
+                  templateId={form.id || id || ""} 
+                  onDelete={async (deletedPaths) => { 
+                    try {
+                      for (const dp of deletedPaths) {
+                        await recruiterService.deleteProjectFile(form.id || id || "", dp);
+                      }
+                      setFileTree(prev => prev.filter(p => !deletedPaths.includes(p))); 
+                      toast.success('Files deleted and synced!');
+                    } catch (e) {
+                      toast.error('Failed to sync file delete.');
+                    }
+                  }} 
+                />
               )}
               
               {fileTree.length === 0 && (
@@ -850,21 +904,89 @@ export default function ProjectSettings() {
               </div>
             ) : (
               <>
-                <div className="ps-invite-bar" style={{ display: 'flex', gap: '8px', marginBottom: '24px' }}>
-                  <input 
-                    className="ps-input" 
-                    placeholder="candidate@example.com" 
-                    value={inviteEmail} 
+                {/* ── Email input + stage button ── */}
+                <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                  <input
+                    className="ps-input"
+                    style={{ flex: 1 }}
+                    placeholder="candidate@example.com"
+                    value={inviteEmail}
                     onChange={e => setInviteEmail(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && handleInviteCandidate()}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addToPending(); } }}
+                    disabled={inviting}
                   />
-                  <button className="ps-save-btn" onClick={handleInviteCandidate} disabled={!inviteEmail || inviting}>
-                    {inviting ? 'Inviting...' : 'Invite'}
+                  <button
+                    onClick={addToPending}
+                    disabled={inviting || !inviteEmail.trim()}
+                    style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'center',
+                      width: 40, height: 40, borderRadius: 8,
+                      border: '1.5px solid #e5e7eb',
+                      background: '#fff', cursor: 'pointer',
+                      color: '#374151', flexShrink: 0,
+                      opacity: !inviteEmail.trim() ? 0.4 : 1,
+                      transition: 'all 0.15s',
+                    }}
+                    title="Add email to invite list"
+                  >
+                    <Plus size={18} />
                   </button>
                 </div>
 
+                {/* ── Staged emails list + Invite All ── */}
+                {pendingEmails.length > 0 && (
+                  <div style={{
+                    background: '#f9fafb', border: '1px solid #e5e7eb',
+                    borderRadius: 10, marginBottom: 16, overflow: 'hidden',
+                  }}>
+                    <div style={{
+                      padding: '10px 14px 8px',
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                      borderBottom: '1px solid #e5e7eb',
+                    }}>
+                      <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>
+                        {pendingEmails.length} email{pendingEmails.length > 1 ? 's' : ''} queued
+                      </span>
+                      <button
+                        onClick={handleInviteAll}
+                        disabled={inviting}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 6,
+                          padding: '7px 18px', borderRadius: 7, border: 'none',
+                          background: '#f97316', color: '#fff',
+                          fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                          opacity: inviting ? 0.7 : 1, transition: 'opacity 0.15s',
+                        }}
+                      >
+                        <UserPlus size={15} />
+                        {inviting ? 'Inviting...' : 'Invite All'}
+                      </button>
+                    </div>
+                    {pendingEmails.map((email, idx) => (
+                      <div
+                        key={email}
+                        style={{
+                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                          padding: '9px 14px',
+                          borderBottom: idx < pendingEmails.length - 1 ? '1px solid #f3f4f6' : 'none',
+                          background: '#fff',
+                        }}
+                      >
+                        <span style={{ fontSize: 13, color: '#374151' }}>{email}</span>
+                        <button
+                          onClick={() => setPendingEmails(prev => prev.filter(e => e !== email))}
+                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', display: 'flex', padding: 4 }}
+                          title="Remove"
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
                 <div className="ps-candidates-list">
-                  {candidates.length === 0 ? (
+                  {candidates.filter(c => c.active !== false).length === 0 ? (
                     <div className="ps-empty" style={{ background: 'transparent' }}>
                       <p className="ps-empty-sub">No candidates invited yet.</p>
                     </div>
@@ -879,7 +1001,7 @@ export default function ProjectSettings() {
                         </tr>
                       </thead>
                       <tbody>
-                        {candidates.map(c => (
+                        {candidates.filter(c => c.active !== false).map(c => (
                           <tr key={c.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
                             <td style={{ padding: '12px 8px' }}>{c.userEmail}</td>
                             <td style={{ padding: '12px 8px' }}>
@@ -893,6 +1015,28 @@ export default function ProjectSettings() {
                             </td>
                             <td style={{ padding: '12px 8px', fontSize: '13px', color: '#6b7280' }}>{new Date(c.grantedAt).toLocaleString()}</td>
                             <td style={{ padding: '12px 8px', fontSize: '13px', color: '#6b7280' }}>{c.startedAt ? new Date(c.startedAt).toLocaleString() : '-'}</td>
+                            <td style={{ padding: '12px 8px', textAlign: 'right' }}>
+                              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                                {c.active !== false && c.otpVerified && (
+                                  <button 
+                                    onClick={() => setViewingCandidate(c.userEmail)}
+                                    className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
+                                    title="View Screen Recording"
+                                  >
+                                    <Eye size={18} />
+                                  </button>
+                                )}
+                                {c.active !== false && (
+                                  <button 
+                                    onClick={() => handleRevokeAccess(c.userEmail)}
+                                    className="p-1 text-gray-500 hover:text-red-600 transition-colors"
+                                    title="Revoke Access"
+                                  >
+                                    <Trash2 size={18} />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -904,6 +1048,13 @@ export default function ProjectSettings() {
           </div>
         )}
       </div>
+
+      <ScreenRecordingModal 
+        isOpen={!!viewingCandidate} 
+        onClose={() => setViewingCandidate(null)} 
+        projectId={form.id || ''} 
+        candidateEmail={viewingCandidate || ''} 
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Mail, KeyRound, ArrowRight } from 'lucide-react';
 import { authService } from '../../services/authService';
+import { projectService } from '../../services/projectService';
 import { useAuthStore } from '../../store/authStore';
 import toast from 'react-hot-toast';
 
@@ -21,10 +22,7 @@ export default function InterviewEntry() {
 
     setLoading(true);
     try {
-      // In a real flow, there might be a dedicated endpoint for sending an OTP to a candidate 
-      // without requiring them to "sign up" first. We can just use resendOtp which generates
-      // an OTP and emails it if they exist, or the backend might handle it.
-      await authService.resendOtp(email, 'CANDIDATE');
+      await authService.sendCandidateOtp(email, projectId);
       toast.success('Verification code sent to your email');
       setStep(2);
     } catch (err: any) {
@@ -50,8 +48,24 @@ export default function InterviewEntry() {
         emailVerified: response.emailVerified
       } as any, response.token);
 
-      toast.success('Interview session started. Good luck!');
-      navigate(`/practice/project/${projectId}`);
+      try {
+        const sessions = await projectService.getMyProjects();
+        // Only resume sessions that are still ACTIVE for this template
+        const existingSession = sessions.find(
+          s => s.templateId === projectId && s.status === 'ACTIVE'
+        );
+        if (existingSession) {
+          toast.success('Resuming interview session.');
+          navigate(`/practice/project/${existingSession.id}`);
+        } else {
+          const newSession = await projectService.createFromTemplate(projectId);
+          toast.success('Interview session started. Good luck!');
+          navigate(`/practice/project/${newSession.id}`);
+        }
+      } catch (projErr: any) {
+        toast.error('Failed to setup project environment');
+        console.error(projErr);
+      }
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Invalid verification code');
     } finally {

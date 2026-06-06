@@ -16,26 +16,35 @@ interface SubmitModalProps {
 export const SubmitModal: React.FC<SubmitModalProps> = ({ isOpen, onClose, projectId }) => {
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ExecutionResult | null>(null);
+  const [revoked, setRevoked] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     if (isOpen) {
+      setRevoked(false);
       handleSubmit();
     } else {
       setResult(null);
+      setRevoked(false);
     }
   }, [isOpen]);
 
   const handleSubmit = async () => {
     setLoading(true);
     setResult(null);
+    setRevoked(false);
 
     try {
       const res = await projectService.submitProject(projectId);
       setResult(res);
-    } catch (error) {
-      toast.error('Failed to submit project');
-      onClose();
+    } catch (error: any) {
+      const msg = error.response?.data?.message || '';
+      if (msg.includes('revoked')) {
+        setRevoked(true);
+      } else {
+        toast.error('Failed to submit project');
+        onClose();
+      }
     } finally {
       setLoading(false);
     }
@@ -46,7 +55,14 @@ export const SubmitModal: React.FC<SubmitModalProps> = ({ isOpen, onClose, proje
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Submitting Assessment">
       <div className="p-4">
-        {loading ? (
+        {revoked ? (
+          <div className="flex flex-col items-center justify-center py-8 text-center px-4">
+            <XCircle size={64} className="text-red-500 mb-4" />
+            <h3 className="text-2xl font-bold text-gray-800 mb-2">Access Revoked</h3>
+            <p className="text-gray-600 mb-6 text-lg">Contact admin ur access is revoked.</p>
+            <Button onClick={onClose} className="w-full max-w-xs">Close</Button>
+          </div>
+        ) : loading ? (
           <div className="flex flex-col items-center justify-center py-8">
             <Loader2 size={48} className="animate-spin text-orange-500 mb-4" />
             <h3 className="text-lg font-medium">Running Tests...</h3>

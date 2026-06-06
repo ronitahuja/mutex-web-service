@@ -54,6 +54,11 @@ export const authService = {
     return response.data;
   },
 
+  sendCandidateOtp: async (email: string, projectId: string): Promise<{ message: string }> => {
+    const response = await api.post('/api/auth/send-candidate-otp', null, { params: { email, projectId } });
+    return response.data;
+  },
+
   loginCandidate: async (email: string, otp: string, projectId: string): Promise<LoginResponse> => {
     const response = await api.post('/api/auth/login/candidate', null, { params: { email, otp, projectId } });
     return unwrap<LoginResponse>(response.data);

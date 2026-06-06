@@ -1,0 +1,195 @@
+﻿diff --git a/src/pages/recruiter/ProjectSettings.tsx b/src/pages/recruiter/ProjectSettings.tsx
+index 05cff23..ed5e95a 100644
+--- a/src/pages/recruiter/ProjectSettings.tsx
++++ b/src/pages/recruiter/ProjectSettings.tsx
+@@ -2,9 +2,10 @@ import React, { useEffect, useState, useCallback } from 'react';
+ import JSZip from 'jszip';
+ import { useNavigate, useParams } from 'react-router-dom';
+ import { recruiterService } from '../../services/recruiterService';
++import { ScreenRecordingModal } from '../../components/ScreenRecordingModal';
+ import type { Project } from '../../types';
+ import {
+-  ArrowLeft, Plus, Trash2, Edit2, X,
++  ArrowLeft, Plus, Trash2, Edit2, X, Eye,
+   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
+   File, Folder, FolderOpen, ChevronRight, Download, UserPlus,
+ } from 'lucide-react';
+@@ -258,12 +259,13 @@ export default function ProjectSettings() {
+   const [activeTab, setTab]     = useState<Tab>('info');
+   const [saving, setSaving]     = useState(false);
+   const [loading, setLoading]   = useState(!isNew);
+-  const [inviteEmail, setInviteEmail] = useState('');
++  const [inviteEmails, setInviteEmails] = useState<string[]>(['']);
+   const [inviting, setInviting] = useState(false);
+ 
+   // Test case drawer
+   const [testCases, setTestCases]   = useState<TC[]>([]);
+   const [candidates, setCandidates] = useState<any[]>([]);
++  const [viewingCandidate, setViewingCandidate] = useState<string | null>(null);
+   const [editingTC, setEditingTC]   = useState<TC | null>(null);
+   const [showDrawer, setShowDrawer] = useState(false);
+   const [savingTC, setSavingTC]     = useState(false);
+@@ -397,21 +399,34 @@ export default function ProjectSettings() {
+     toast.success('Removed');
+   };
+ 
++  const handleRevokeAccess = async (email: string) => {
++    try {
++      if (!form.id) return;
++      await recruiterService.revokeAccess(form.id, email);
++      toast.success('Access revoked for ' + email);
++      const updatedCandidates = await recruiterService.getCandidates(form.id);
++      setCandidates(updatedCandidates);
++    } catch (err: any) {
++      toast.error('Failed to revoke access: ' + (err.response?.data?.message || err.message));
++    }
++  };
++
+   const handleInviteCandidate = async () => {
+-    if (!inviteEmail) return;
++    const validEmails = inviteEmails.filter(e => e.trim().length > 0);
++    if (validEmails.length === 0) return;
+     if (!form.id) {
+       toast.error('Please click Create to save the challenge before inviting candidates.', { id: 'invite' });
+       return;
+     }
+     setInviting(true);
+     try {
+-      await recruiterService.inviteCandidate(form.id, inviteEmail);
+-      toast.success('Candidate invited successfully');
+-      setInviteEmail('');
++      await recruiterService.inviteCandidates(form.id, validEmails);
++      toast.success('Candidates invited successfully');
++      setInviteEmails(['']);
+       const updatedCandidates = await recruiterService.getCandidates(form.id);
+       setCandidates(updatedCandidates);
+     } catch (err: any) {
+-      toast.error(err.response?.data?.message || 'Failed to invite candidate');
++      toast.error(err.response?.data?.message || 'Failed to invite candidates');
+     } finally {
+       setInviting(false);
+     }
+@@ -816,83 +831,39 @@ export default function ProjectSettings() {
+                 </label>
+               </div>
+             </div>
+-            <div className="ad-file-list">
+-              {fileTree.length > 0 && (
+-                <SimpleFileExplorer paths={fileTree} templateId={form.id || id || ""} onDelete={(deletedPaths) => { setFileTree(prev => prev.filter(p => !deletedPaths.includes(p))); }} />
+-              )}
+-              
+-              {fileTree.length === 0 && (
+-                <div className="ps-empty">
+-                  <FileSearch size={36} className="ps-empty-icon"/>
+-                  <p className="ps-empty-title">No starter files yet</p>
+-                  <p className="ps-empty-sub">Add a zip or folder containing the buggy code students need to fix.</p>
+-                </div>
+-              )}
+-            </div>
+-          </div>
+-        )}
+-
+-        {/* ≡ƒö╣ CANDIDATES TAB ≡ƒö╣ */}
+-        {activeTab === 'candidates' && (
+-          <div className="ps-section">
+-            <div className="ps-section-header">
+-              <div>
+-                <h2 className="ps-section-title">Candidates</h2>
+-                <p className="ps-section-sub">Invite candidates to take this challenge. They will receive a magic link via email.</p>
+-              </div>
+-            </div>
+-
+-            {isNew ? (
+-              <div className="ps-empty">
+-                <UserPlus size={36} className="ps-empty-icon"/>
+-                <p className="ps-empty-title">Save Project First</p>
+-                <p className="ps-empty-sub">You need to save the project before you can invite candidates.</p>
+-              </div>
+-            ) : (
+-              <>
+-                <div className="ps-invite-bar" style={{ display: 'flex', gap: '8px', marginBottom: '24px' }}>
+-                  <input 
+-                    className="ps-input" 
+-                    placeholder="candidate@example.com" 
+-                    value={inviteEmail} 
+-                    onChange={e => setInviteEmail(e.target.value)}
+-                    onKeyDown={e => e.key === 'Enter' && handleInviteCandidate()}
+-                  />
+-                  <button className="ps-save-btn" onClick={handleInviteCandidate} disabled={!inviteEmail || inviting}>
+-                    {inviting ? 'Inviting...' : 'Invite'}
+-                  </button>
+-                </div>
+-
+-                <div className="ps-candidates-list">
+-                  {candidates.length === 0 ? (
+-                    <div className="ps-empty" style={{ background: 'transparent' }}>
+-                      <p className="ps-empty-sub">No candidates invited yet.</p>
+-                    </div>
+-                  ) : (
+-                    <table className="ps-table" style={{ width: '100%', textAlign: 'left', borderCollapse: 'collapse' }}>
+-                      <thead>
+-                        <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
+-                          <th style={{ padding: '12px 8px', color: '#6b7280', fontWeight: 500 }}>Email</th>
+-                          <th style={{ padding: '12px 8px', color: '#6b7280', fontWeight: 500 }}>Status</th>
+-                          <th style={{ padding: '12px 8px', color: '#6b7280', fontWeight: 500 }}>Invited At</th>
+-                          <th style={{ padding: '12px 8px', color: '#6b7280', fontWeight: 500 }}>Started At</th>
+-                        </tr>
+-                      </thead>
+-                      <tbody>
+-                        {candidates.map(c => (
+-                          <tr key={c.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
+-                            <td style={{ padding: '12px 8px' }}>{c.userEmail}</td>
+-                            <td style={{ padding: '12px 8px' }}>
+-                              {c.startedAt ? (
+-                                <span style={{ color: '#059669', fontSize: '12px', fontWeight: 600, background: '#d1fae5', padding: '2px 8px', borderRadius: '12px' }}>Started</span>
++                                <span style={{ color: '#dc2626', fontSize: '12px', fontWeight: 600, background: '#fee2e2', padding: '2px 8px', borderRadius: '12px' }}>Revoked</span>
++                              ) : c.startedAt ? (
++                                <span style={{ color: '#059669', fontSize: '12px', fontWeight: 600, background: '#d1fae5', padding: '2px 8px', borderRadius: '12px' }}>Accepted</span>
+                               ) : c.otpVerified ? (
+                                 <span style={{ color: '#d97706', fontSize: '12px', fontWeight: 600, background: '#fef3c7', padding: '2px 8px', borderRadius: '12px' }}>Verified</span>
+                               ) : (
+-                                <span style={{ color: '#4b5563', fontSize: '12px', fontWeight: 600, background: '#e5e7eb', padding: '2px 8px', borderRadius: '12px' }}>Invited</span>
++                                <span style={{ color: '#4b5563', fontSize: '12px', fontWeight: 600, background: '#e5e7eb', padding: '2px 8px', borderRadius: '12px' }}>Pending</span>
+                               )}
+                             </td>
+                             <td style={{ padding: '12px 8px', fontSize: '13px', color: '#6b7280' }}>{new Date(c.grantedAt).toLocaleString()}</td>
+                             <td style={{ padding: '12px 8px', fontSize: '13px', color: '#6b7280' }}>{c.startedAt ? new Date(c.startedAt).toLocaleString() : '-'}</td>
++                            <td style={{ padding: '12px 8px', textAlign: 'right' }}>
++                              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
++                                {c.active !== false && c.startedAt && (
++                                  <button 
++                                    onClick={() => setViewingCandidate(c.userEmail)}
++                                    className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
++                                    title="View Screen Recording"
++                                  >
++                                    <Eye size={18} />
++                                  </button>
++                                )}
++                                {c.active !== false && (
++                                  <button 
++                                    onClick={() => handleRevokeAccess(c.userEmail)}
++                                    className="p-1 text-gray-500 hover:text-red-600 transition-colors"
++                                    title="Revoke Access"
++                                  >
++                                    <Trash2 size={18} />
++                                  </button>
++                                )}
++                              </div>
++                            </td>
+                           </tr>
+                         ))}
+                       </tbody>
+@@ -904,6 +875,13 @@ export default function ProjectSettings() {
+           </div>
+         )}
+       </div>
++
++      <ScreenRecordingModal 
++        isOpen={!!viewingCandidate} 
++        onClose={() => setViewingCandidate(null)} 
++        projectId={form.id || ''} 
++        candidateEmail={viewingCandidate || ''} 
++      />
+     </div>
+   );
+ }

@@ -71,14 +71,29 @@ export const recruiterService = {
     return response.data?.data ?? response.data;
   },
 
-  inviteCandidate: async (projectId: string, email: string): Promise<ProjectAccess> => {
-    const response = await api.post(`/api/recruiter/projects/${projectId}/share`, { emails: [email] });
+  inviteCandidates: async (projectId: string, emails: string[]): Promise<ProjectAccess> => {
+    const response = await api.post(`/api/recruiter/projects/${projectId}/share`, { emails });
     return response.data?.data ?? response.data;
   },
 
   getCandidates: async (projectId: string): Promise<ProjectAccess[]> => {
     const response = await api.get(`/api/recruiter/projects/${projectId}/access`);
     return response.data?.data ?? response.data;
+  },
+
+  revokeAccess: async (projectId: string, email: string): Promise<void> => {
+    const response = await api.put(`/api/recruiter/projects/${projectId}/access/${email}/revoke`);
+    return response.data?.data ?? response.data;
+  },
+
+  getRecording: async (projectId: string, email: string): Promise<any> => {
+    const response = await api.get(`/api/recruiter/projects/${projectId}/recordings/${email}`);
+    return response.data?.data ?? response.data;
+  },
+
+  getViewUrl: async (s3Key: string): Promise<string> => {
+    const response = await api.get(`/api/recruiter/recordings/view-url?s3Key=${encodeURIComponent(s3Key)}`);
+    return response.data?.data?.url ?? response.data?.url;
   },
 
   getCandidateLLMSettings: async (projectId: string, email: string): Promise<UserLLMSettings | null> => {
@@ -101,6 +116,14 @@ export const recruiterService = {
 
   deleteProject: async (projectId: string): Promise<void> => {
     await api.delete(`/api/recruiter/projects/${projectId}`);
+  },
+
+  updateProjectFile: async (projectId: string, path: string, content: string): Promise<void> => {
+    await api.put(`/api/recruiter/projects/${projectId}/files?path=${encodeURIComponent(path)}`, { content });
+  },
+
+  deleteProjectFile: async (projectId: string, path: string): Promise<void> => {
+    await api.delete(`/api/recruiter/projects/${projectId}/files?path=${encodeURIComponent(path)}`);
   },
 };
 

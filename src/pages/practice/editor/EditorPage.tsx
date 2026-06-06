@@ -1,10 +1,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Code2, Files, Send, Bot, TerminalSquare, X } from 'lucide-react';
+import { Code2, Files, Send, Bot, TerminalSquare, X, MonitorPlay } from 'lucide-react';
 import { projectService } from '../../../services/projectService';
 import { useEditorStore } from '../../../store/editorStore';
 import { useTimerStore } from '../../../store/timerStore';
+import { useAuthStore } from '../../../store/authStore';
+import { useScreenCapture } from '../../../hooks/useScreenCapture';
 import { FileExplorer } from './FileExplorer';
 import { CodeEditor } from './CodeEditor';
 import { AiChat } from './AiChat';
@@ -14,6 +16,7 @@ import { Timer } from './Timer';
 import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
 import toast from 'react-hot-toast';
+import CandidateChat from '../../../components/chat/CandidateChat';
 
 // No mock projects. Fallback handled by UI state.
 
@@ -71,7 +74,6 @@ export const EditorPage: React.FC = () => {
       if (toastIdRef.current) {
         toast.dismiss(toastIdRef.current);
         toastIdRef.current = null;
-        toastIdRef.current = null;
       }
       toast.success('Connected to container!');
     } else {
@@ -87,7 +89,20 @@ export const EditorPage: React.FC = () => {
     };
   }, [isContainerReady]);
 
+  // ── Screen Capture (for interview/recruiter sessions) ─────────────────────
+  const { user } = useAuthStore();
+  const userEmail = user ? (user as any).email || null : null;
+  // project.templateId is the recruiter's project ID — the channel we stream to
+  const recruiterProjectId = project?.templateId || null;
 
+  const [incomingChatMessage, setIncomingChatMessage] = useState<string | null>(null);
+
+  const { isCapturing, startCapture, sendChatMessage } = useScreenCapture({
+    recruiterProjectId,
+    userEmail,
+    enabled: isContainerReady && !!recruiterProjectId, // only activate for interview sessions
+    onChatMessage: (text) => setIncomingChatMessage(text),
+  });
 
   const handleFileClick = async (path: string) => {
     try {
@@ -175,6 +190,25 @@ export const EditorPage: React.FC = () => {
 
   return (
     <div className="vscode-layout">
+      {isContainerReady && recruiterProjectId && !isCapturing && (
+        <div style={{
+          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
+          background: 'rgba(13, 13, 13, 0.95)', zIndex: 99999, display: 'flex',
+          flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#fff',
+          backdropFilter: 'blur(10px)'
+        }}>
+          <MonitorPlay size={64} color="#3b82f6" style={{ marginBottom: 24 }} />
+          <h2 style={{ fontSize: 28, fontWeight: 600, marginBottom: 16 }}>Screen Share Required</h2>
+          <p style={{ marginBottom: 32, color: '#9ca3af', maxWidth: 400, textAlign: 'center', lineHeight: 1.6 }}>
+            You must share your <strong style={{ color: '#fff' }}>Entire Screen</strong> to proceed with this interview assessment.
+            Tabs or windows are not allowed.
+          </p>
+          <Button onClick={startCapture} size="lg" style={{ padding: '0 32px', height: 48, fontSize: 16 }}>
+            Share Screen
+          </Button>
+        </div>
+      )}
+
       {/* ── Top Bar ─────────────────────────────────────────────── */}
       <div className="vscode-topbar">
         <div className="vscode-topbar-left">
@@ -329,6 +363,44 @@ export const EditorPage: React.FC = () => {
         onClose={() => setShowSubmitModal(false)}
         projectId={id || ''}
       />
+
+      {isContainerReady && recruiterProjectId && !isCapturing && (
+        <div style={{
+          position: 'fixed', inset: 0, zIndex: 9999,
+          background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(4px)',
+          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+          color: '#f9fafb'
+        }}>
+          <div style={{
+            background: '#1f2937', padding: '32px 48px', borderRadius: 12,
+            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)', textAlign: 'center', maxWidth: 400,
+            border: '1px solid #374151'
+          }}>
+            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 12, color: '#ef4444' }}>Screen Share Required</h2>
+            <p style={{ fontSize: 14, color: '#9ca3af', marginBottom: 24, lineHeight: 1.5 }}>
+              This is a proctored assessment. You must share your entire screen to proceed. The IDE will remain locked until screen sharing is active.
+            </p>
+            <button
+              onClick={startCapture}
+              style={{
+                background: '#3b82f6', color: '#fff', border: 'none', padding: '10px 24px',
+                borderRadius: 6, fontSize: 14, fontWeight: 600, cursor: 'pointer',
+                transition: 'background 0.2s'
+              }}
+            >
+              Resume Screen Share
+            </button>
+          </div>
+        </div>
+      )}
+      {isContainerReady && recruiterProjectId && userEmail && (
+        <CandidateChat 
+          templateId={recruiterProjectId} 
+          candidateEmail={userEmail} 
+          onSendMessage={sendChatMessage} 
+          incomingMessage={incomingChatMessage} 
+        />
+      )}
     </div>
   );
 };

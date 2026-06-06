@@ -1,0 +1,168 @@
+.candidate-chat-wrapper {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 10000;
+  font-family: inherit;
+}
+
+.candidate-chat-btn {
+  width: 56px;
+  height: 56px;
+  border-radius: 28px;
+  background-color: #0a66c2; /* LinkedIn style blue */
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s;
+  position: relative;
+}
+
+.candidate-chat-btn:hover {
+  transform: scale(1.05);
+  background-color: #004182;
+}
+
+.candidate-chat-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  background-color: #ef4444;
+  color: white;
+  font-size: 11px;
+  font-weight: bold;
+  height: 20px;
+  min-width: 20px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #1e1e1e;
+  padding: 0 4px;
+}
+
+.candidate-chat-window {
+  width: 340px;
+  height: 440px;
+  background-color: #1f2937;
+  border: 1px solid #374151;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.candidate-chat-header {
+  height: 52px;
+  background-color: #111827;
+  border-bottom: 1px solid #374151;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+
+.recruiter-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+  background-color: #3b82f6;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: bold;
+  font-size: 12px;
+}
+
+.candidate-chat-messages {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.chat-bubble-row {
+  display: flex;
+  width: 100%;
+}
+
+.chat-bubble-row.recruiter {
+  justify-content: flex-start;
+}
+
+.chat-bubble-row.candidate {
+  justify-content: flex-end;
+}
+
+.chat-bubble {
+  max-width: 80%;
+  padding: 10px 14px;
+  border-radius: 16px;
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: white;
+  word-wrap: break-word;
+}
+
+.chat-bubble-row.recruiter .chat-bubble {
+  background-color: #374151;
+  border-bottom-left-radius: 4px;
+}
+
+.chat-bubble-row.candidate .chat-bubble {
+  background-color: #0a66c2;
+  border-bottom-right-radius: 4px;
+}
+
+.candidate-chat-input {
+  display: flex;
+  padding: 12px;
+  border-top: 1px solid #374151;
+  background-color: #111827;
+  gap: 8px;
+}
+
+.candidate-chat-input input {
+  flex: 1;
+  background-color: #374151;
+  border: 1px solid #4b5563;
+  border-radius: 20px;
+  padding: 8px 14px;
+  color: white;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.candidate-chat-input input:focus {
+  border-color: #3b82f6;
+}
+
+.candidate-chat-input button {
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background-color: transparent;
+  border: none;
+  color: #3b82f6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.candidate-chat-input button:disabled {
+  color: #4b5563;
+  cursor: not-allowed;
+}
+
+.candidate-chat-input button:not(:disabled):hover {
+  background-color: rgba(59, 130, 246, 0.1);
+}
