@@ -7,7 +7,7 @@ import type { Project } from '../../types';
 import {
   ArrowLeft, Plus, Trash2, Edit2, X,
   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
-  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye
+  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
@@ -113,9 +113,9 @@ const TreeNode: React.FC<{
 
 const SimpleFileExplorer: React.FC<{
   paths: string[];
-  templateId: string;
+  projectId: string;
   onDelete: (deletedPaths: string[]) => void;
-}> = ({ paths, templateId, onDelete }) => {
+}> = ({ paths, projectId, onDelete }) => {
   const tree = React.useMemo(() => buildTree(paths), [paths]);
   const [rootExpanded, setRootExpanded] = useState(true);
 
@@ -127,7 +127,7 @@ const SimpleFileExplorer: React.FC<{
   const handleOpen = useCallback(async (path: string, name: string) => {
     setOpenFile({ path, name, content: '', loading: true });
     try {
-      const content = await recruiterService.getProjectFileContent(templateId, path);
+      const content = await recruiterService.getProjectFileContent(projectId, path);
       const resolved = editedFiles[path] ?? content;
       setOpenFile({ path, name, content: resolved, loading: false });
       setEditedContent(resolved);
@@ -135,12 +135,12 @@ const SimpleFileExplorer: React.FC<{
       setOpenFile({ path, name, content: '(failed to load)', loading: false });
       setEditedContent('(failed to load)');
     }
-  }, [templateId, editedFiles]);
+  }, [projectId, editedFiles]);
 
   const handleSaveEdit = async () => {
     if (!openFile) return;
     try {
-      await recruiterService.updateProjectFile(templateId, openFile.path, editedContent);
+      await recruiterService.updateProjectFile(projectId, openFile.path, editedContent);
       setEditedFiles(prev => ({ ...prev, [openFile.path]: editedContent }));
       setOpenFile(prev => prev ? { ...prev, content: editedContent } : null);
       toast.success('File updated and synced to candidates!');
@@ -157,7 +157,7 @@ const SimpleFileExplorer: React.FC<{
         zip.file(filePath, edited);
       } else {
         try {
-          const content = await recruiterService.getProjectFileContent(templateId, filePath);
+          const content = await recruiterService.getProjectFileContent(projectId, filePath);
           zip.file(filePath, content);
         } catch { /* skip binary */ }
       }
@@ -245,12 +245,12 @@ const TYPE_META = {
 };
 
 /* ── tabs ── */
-type Tab = 'info' | 'testcases' | 'files' | 'candidates';
+type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'recordings';
 
 const emptyTemplate = (): Partial<Project> => ({
   name: '', description: '', readme: '',
-  difficulty: 'MEDIUM', category: 'backend', language: 'JavaScript',
-  tags: [], dockerImage: 'node:18-alpine', startCommand: 'npm start',
+  difficulty: 'MEDIUM', category: 'backend', languages: ['JavaScript'],
+  tags: [], dockerFilePath: 'Dockerfile',
   estimatedMinutes: 45,
   testCases: {},
 });
@@ -272,6 +272,12 @@ export default function ProjectSettings() {
   // Test case drawer
   const [testCases, setTestCases]   = useState<TC[]>([]);
   const [candidates, setCandidates] = useState<any[]>([]);
+  const [recordingCandidates, setRecordingCandidates] = useState<string[]>([]);
+  const [selectedRecCandidate, setSelectedRecCandidate] = useState<string | null>(null);
+  const [candidateRecordings, setCandidateRecordings] = useState<any[]>([]);
+  const [selectedVideoUrl, setSelectedVideoUrl] = useState<string | null>(null);
+  const [loadingRecordings, setLoadingRecordings] = useState(false);
+
   const [editingTC, setEditingTC]   = useState<TC | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
   const [savingTC, setSavingTC]     = useState(false);
@@ -298,6 +304,40 @@ export default function ProjectSettings() {
       setLoading(false);
     }
   }, [id, isNew]);
+
+  useEffect(() => {
+    if (activeTab === 'recordings' && id && !isNew) {
+      recruiterService.getCandidatesWithRecordings(id)
+        .then(setRecordingCandidates)
+        .catch(console.error);
+    }
+  }, [activeTab, id, isNew]);
+
+  const handleSelectRecCandidate = async (email: string) => {
+    setSelectedRecCandidate(email);
+    setSelectedVideoUrl(null);
+    if (!id) return;
+    setLoadingRecordings(true);
+    try {
+      const records = await recruiterService.getCandidateRecordings(id, email);
+      setCandidateRecordings(records || []);
+    } catch (err) {
+      toast.error('Failed to load candidate recordings');
+    } finally {
+      setLoadingRecordings(false);
+    }
+  };
+
+  const handlePlayVideo = async (recordingS3Key: string) => {
+    try {
+      const url = await recruiterService.getViewUrl(recordingS3Key);
+      const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
+      const fullUrl = url.startsWith('http') ? url : `${API_BASE}${url}`;
+      setSelectedVideoUrl(fullUrl);
+    } catch (err) {
+      toast.error('Failed to load video URL');
+    }
+  };
 
   /* ── auto-draft: save project when leaving Details tab if isNew ── */
   const handleTabSwitch = async (newTab: Tab) => {
@@ -464,6 +504,7 @@ export default function ProjectSettings() {
     { id: 'testcases', label: 'Test Cases', icon: <FlaskConical size={15}/> },
     { id: 'files',     label: 'Starter Files', icon: <FileSearch size={15}/> },
     { id: 'candidates', label: 'Candidates', icon: <UserPlus size={15}/> },
+    { id: 'recordings', label: 'Recordings', icon: <Film size={15}/> },
   ];
 
   return (
@@ -585,29 +626,51 @@ export default function ProjectSettings() {
                   </div>
 
                   <div className="ps-field-row" style={{ marginTop: 14 }}>
-                    <div className="ps-field ps-field--grow">
-                      <label className="ps-label">Language</label>
-                      <div className="ps-select-wrap">
-                        <select className="ps-select" value={form.language || 'JavaScript'} onChange={e => setForm({ ...form, language: e.target.value as any })}>
-                          {['JavaScript','TypeScript','Python','Go','Java','Rust','C++'].map(l => <option key={l}>{l}</option>)}
-                        </select>
-                        <ChevronDown size={13} className="ps-select-icon" />
+                      <div className="ps-field ps-field--grow">
+                        <label className="ps-label">Languages</label>
+                        <div className="ps-select-wrap">
+                          <select 
+                            className="ps-select" 
+                            value="" 
+                            onChange={e => {
+                              const val = e.target.value;
+                              if (val && !form.languages?.includes(val)) {
+                                setForm({ ...form, languages: [...(form.languages || []), val] });
+                              }
+                            }}
+                          >
+                            <option value="">Add a language...</option>
+                            {['JavaScript','TypeScript','Python','Go','Java','Rust','C++'].map(l => (
+                              <option key={l} value={l} disabled={form.languages?.includes(l)}>{l}</option>
+                            ))}
+                          </select>
+                          <ChevronDown size={13} className="ps-select-icon" />
+                        </div>
+                        {form.languages && form.languages.length > 0 && (
+                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                            {form.languages.map(lang => (
+                              <span key={lang} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', background: '#e0f2fe', color: '#0284c7', borderRadius: 16, fontSize: 12, fontWeight: 600 }}>
+                                {lang}
+                                <X 
+                                  size={14} 
+                                  style={{ cursor: 'pointer' }} 
+                                  onClick={() => setForm({ ...form, languages: form.languages?.filter(l => l !== lang) })}
+                                />
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="ps-field ps-field--sm">
+                        <label className="ps-label">Est. Minutes</label>
+                        <input className="ps-input" type="number" value={form.estimatedMinutes || 45} onChange={e => setForm({ ...form, estimatedMinutes: +e.target.value as any })} />
                       </div>
                     </div>
-                    <div className="ps-field ps-field--sm">
-                      <label className="ps-label">Est. Minutes</label>
-                      <input className="ps-input" type="number" value={form.estimatedMinutes || 45} onChange={e => setForm({ ...form, estimatedMinutes: +e.target.value as any })} />
-                    </div>
-                  </div>
 
-                  <div className="ps-field" style={{ marginTop: 14 }}>
-                    <label className="ps-label">Docker Image</label>
-                    <input className="ps-input ps-input--mono" placeholder="node:18-alpine" value={form.dockerImage || ''} onChange={e => setForm({ ...form, dockerImage: e.target.value as any })} />
-                  </div>
-                  <div className="ps-field" style={{ marginTop: 14 }}>
-                    <label className="ps-label">Start Command</label>
-                    <input className="ps-input ps-input--mono" placeholder="npm start" value={form.startCommand || ''} onChange={e => setForm({ ...form, startCommand: e.target.value as any })} />
-                  </div>
+                    <div className="ps-field" style={{ marginTop: 14 }}>
+                      <label className="ps-label">Dockerfile Path</label>
+                      <input className="ps-input ps-input--mono" placeholder="Dockerfile (or path/to/Dockerfile)" value={form.dockerFilePath || ''} onChange={e => setForm({ ...form, dockerFilePath: e.target.value as any })} />
+                    </div>
                 </div>
               </div>
             </div>
@@ -860,7 +923,7 @@ export default function ProjectSettings() {
               {fileTree.length > 0 && (
                 <SimpleFileExplorer 
                   paths={fileTree} 
-                  templateId={form.id || id || ""} 
+                  projectId={form.id || id || ""} 
                   onDelete={async (deletedPaths) => { 
                     try {
                       for (const dp of deletedPaths) {
@@ -1044,6 +1107,132 @@ export default function ProjectSettings() {
                   )}
                 </div>
               </>
+            )}
+          </div>
+        )}
+
+        {/* ── RECORDINGS TAB ── */}
+        {activeTab === 'recordings' && (
+          <div className="ps-section">
+            <div className="ps-section-header">
+              <div>
+                <h2 className="ps-section-title">Video Recordings</h2>
+                <p className="ps-section-sub">View screen recordings of candidates who have completed their tests.</p>
+              </div>
+            </div>
+
+            {!id ? (
+              <div className="ps-empty">
+                <Film size={36} className="ps-empty-icon"/>
+                <p className="ps-empty-title">Save Project First</p>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', gap: 24, minHeight: 500 }}>
+                {/* Left: Candidates List */}
+                <div style={{ width: 280, borderRight: '1px solid #e5e7eb', paddingRight: 16 }}>
+                  <h3 style={{ fontSize: 14, fontWeight: 600, color: '#374151', marginBottom: 12 }}>Past Candidates</h3>
+                  {recordingCandidates.length === 0 ? (
+                    <div style={{ padding: 12, color: '#6b7280', fontSize: 13, background: '#f3f4f6', borderRadius: 8 }}>
+                      No candidates have completed recordings yet.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {recordingCandidates.map(email => (
+                        <div 
+                          key={email}
+                          onClick={() => handleSelectRecCandidate(email)}
+                          style={{ 
+                            padding: '10px 12px', 
+                            borderRadius: 8, 
+                            cursor: 'pointer',
+                            background: selectedRecCandidate === email ? '#e0f2fe' : '#f9fafb',
+                            border: `1px solid ${selectedRecCandidate === email ? '#bae6fd' : '#e5e7eb'}`,
+                            transition: 'all 0.2s',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between'
+                          }}
+                        >
+                          <span style={{ fontSize: 13, fontWeight: selectedRecCandidate === email ? 600 : 400, color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                            {email}
+                          </span>
+                          <ChevronRight size={16} color={selectedRecCandidate === email ? '#0284c7' : '#9ca3af'} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Right: Recordings / Video Player */}
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                  {!selectedRecCandidate ? (
+                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#9ca3af' }}>
+                      <Film size={48} style={{ marginBottom: 16, opacity: 0.5 }} />
+                      <p style={{ fontSize: 14 }}>Select a candidate to view their recordings</p>
+                    </div>
+                  ) : (
+                    <>
+                      <h3 style={{ fontSize: 16, fontWeight: 600, color: '#1f2937', marginBottom: 16 }}>
+                        Recordings for {selectedRecCandidate}
+                      </h3>
+                      
+                      {loadingRecordings ? (
+                        <div style={{ padding: 20, color: '#6b7280', fontSize: 13 }}>Loading recordings...</div>
+                      ) : candidateRecordings.length === 0 ? (
+                        <div style={{ padding: 20, color: '#6b7280', fontSize: 13, background: '#f3f4f6', borderRadius: 8 }}>
+                          No videos found for this candidate.
+                        </div>
+                      ) : (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                          {/* Video Player */}
+                          {selectedVideoUrl && (
+                            <div style={{ background: '#000', borderRadius: 12, overflow: 'hidden', height: 400, position: 'relative' }}>
+                              <video 
+                                src={selectedVideoUrl} 
+                                controls 
+                                autoPlay 
+                                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                              />
+                            </div>
+                          )}
+
+                          {/* Recordings List */}
+                          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                            {candidateRecordings.map((rec, idx) => (
+                              <div 
+                                key={rec.id}
+                                onClick={() => handlePlayVideo(rec.s3ChunkKeys?.[0])}
+                                style={{
+                                  padding: '12px 16px',
+                                  background: '#fff',
+                                  border: '1px solid #e5e7eb',
+                                  borderRadius: 8,
+                                  cursor: 'pointer',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  gap: 12,
+                                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
+                                  transition: 'all 0.2s',
+                                  width: 250
+                                }}
+                                className="hover:border-blue-500 hover:shadow-md"
+                              >
+                                <PlayCircle size={24} color="#3b82f6" />
+                                <div>
+                                  <div style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Session {idx + 1}</div>
+                                  <div style={{ fontSize: 11, color: '#6b7280' }}>
+                                    {new Date(rec.startedAt).toLocaleString()} • {Math.floor((rec.durationSeconds || 0) / 60)}m {(rec.durationSeconds || 0) % 60}s
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
             )}
           </div>
         )}

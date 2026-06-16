@@ -18,9 +18,9 @@ export const projectService = {
     return response.data?.data ?? response.data;
   },
 
-  createFromTemplate: async (templateId: string): Promise<ProjectSession> => {
+  createFromTemplate: async (projectId: string): Promise<ProjectSession> => {
     // We must provide a name as it's @NotBlank in CreateProjectRequest
-    const response = await api.post('/api/practice/projects', { templateId, name: 'Challenge Attempt' });
+    const response = await api.post('/api/practice/projects', { projectId, name: 'Challenge Attempt' });
     return response.data?.data ?? response.data;
   },
 

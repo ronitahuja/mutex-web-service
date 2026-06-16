@@ -91,8 +91,18 @@ export const recruiterService = {
     return response.data?.data ?? response.data;
   },
 
-  getViewUrl: async (s3Key: string): Promise<string> => {
-    const response = await api.get(`/api/recruiter/recordings/view-url?s3Key=${encodeURIComponent(s3Key)}`);
+  getCandidatesWithRecordings: async (projectId: string): Promise<string[]> => {
+    const response = await api.get(`/api/recruiter/projects/${projectId}/video-recordings/candidates`);
+    return response.data?.data ?? response.data;
+  },
+
+  getCandidateRecordings: async (projectId: string, email: string): Promise<any[]> => {
+    const response = await api.get(`/api/recruiter/projects/${projectId}/video-recordings/candidates/${email}`);
+    return response.data?.data ?? response.data;
+  },
+
+  getViewUrl: async (recordingS3Key: string): Promise<string> => {
+    const response = await api.get(`/api/recruiter/recordings/view-url?recordingS3Key=${encodeURIComponent(recordingS3Key)}`);
     return response.data?.data?.url ?? response.data?.url;
   },
 

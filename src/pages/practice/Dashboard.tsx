@@ -98,7 +98,7 @@ export const PracticeDashboard: React.FC = () => {
     return list.filter((t: any) => {
       const matchSearch = !search || t.name.toLowerCase().includes(search.toLowerCase()) || t.description.toLowerCase().includes(search.toLowerCase());
       const matchCat = category === 'All' || t.category?.toLowerCase() === category.toLowerCase();
-      const matchLang = language === 'All' || t.language?.toLowerCase() === language.toLowerCase();
+      const matchLang = language === 'All' || (t.languages && t.languages.some((l: string) => l.toLowerCase() === language.toLowerCase()));
       const matchDiff =
         difficulty === 'All' ||
         (difficulty === 'Easy' && t.difficulty === 'EASY') ||
@@ -322,7 +322,7 @@ export const PracticeDashboard: React.FC = () => {
                       <td className="lc-category-cell">
                         {Project.category ? Project.category.charAt(0).toUpperCase() + Project.category.slice(1) : '—'}
                       </td>
-                      <td className="lc-lang-cell">{Project.language}</td>
+                      <td className="lc-lang-cell">{Project.languages?.join(', ')}</td>
                       <td className="lc-time-cell">{Project.estimatedMinutes} min</td>
                     </tr>
                   ))

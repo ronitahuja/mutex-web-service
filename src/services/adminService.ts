@@ -45,8 +45,8 @@ export const adminService = {
     const res = await adminApi.post(`${BASE}/projects`, t);
     return res.data.data ?? res.data;
   },
-  generateProject: async (description: string, dockerImage: string, difficulty: string, category: string, language: string): Promise<Project> => {
-    const res = await adminApi.post(`${BASE}/projects/generate`, { description, dockerImage, difficulty, category, language });
+  generateProject: async (description: string, difficulty: string, category: string, language: string): Promise<Project> => {
+    const res = await adminApi.post(`${BASE}/projects/generate`, { description, difficulty, category, language });
     return res.data.data ?? res.data;
   },
   updateProject: async (id: string, t: Partial<Project>): Promise<Project> => {

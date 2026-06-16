@@ -5,13 +5,13 @@ import type { InterviewChat } from '../../services/chatService';
 import './CandidateChat.css';
 
 interface CandidateChatProps {
-  templateId: string;
+  projectId: string;
   candidateEmail: string;
   onSendMessage: (text: string) => void;
   incomingMessage?: string | null;
 }
 
-const CandidateChat: React.FC<CandidateChatProps> = ({ templateId, candidateEmail, onSendMessage, incomingMessage }) => {
+const CandidateChat: React.FC<CandidateChatProps> = ({ projectId, candidateEmail, onSendMessage, incomingMessage }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<InterviewChat[]>([]);
   const [text, setText] = useState('');
@@ -20,15 +20,15 @@ const CandidateChat: React.FC<CandidateChatProps> = ({ templateId, candidateEmai
 
   useEffect(() => {
     // Load history
-    interviewChatService.getChatHistory(templateId, candidateEmail)
+    interviewChatService.getChatHistory(projectId, candidateEmail)
       .then(history => setMessages(history))
       .catch(err => console.error('Failed to load chat history:', err));
-  }, [templateId, candidateEmail]);
+  }, [projectId, candidateEmail]);
 
   useEffect(() => {
     if (incomingMessage) {
       setMessages(prev => [...prev, {
-        templateId,
+        projectId,
         candidateEmail,
         sender: 'RECRUITER',
         message: incomingMessage,
@@ -38,7 +38,7 @@ const CandidateChat: React.FC<CandidateChatProps> = ({ templateId, candidateEmai
         setUnreadCount(c => c + 1);
       }
     }
-  }, [incomingMessage, templateId, candidateEmail]);
+  }, [incomingMessage, projectId, candidateEmail]);
 
   useEffect(() => {
     if (isOpen) {
@@ -52,7 +52,7 @@ const CandidateChat: React.FC<CandidateChatProps> = ({ templateId, candidateEmai
     if (!text.trim()) return;
 
     const newMsg: InterviewChat = {
-      templateId,
+      projectId,
       candidateEmail,
       sender: 'CANDIDATE',
       message: text.trim(),

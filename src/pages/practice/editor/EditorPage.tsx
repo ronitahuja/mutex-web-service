@@ -92,8 +92,8 @@ export const EditorPage: React.FC = () => {
   // ── Screen Capture (for interview/recruiter sessions) ─────────────────────
   const { user } = useAuthStore();
   const userEmail = user ? (user as any).email || null : null;
-  // project.templateId is the recruiter's project ID — the channel we stream to
-  const recruiterProjectId = project?.templateId || null;
+  // project.projectId is the recruiter's project ID — the channel we stream to
+  const recruiterProjectId = project?.projectId || null;
 
   const [incomingChatMessage, setIncomingChatMessage] = useState<string | null>(null);
 
@@ -395,7 +395,7 @@ export const EditorPage: React.FC = () => {
       )}
       {isContainerReady && recruiterProjectId && userEmail && (
         <CandidateChat 
-          templateId={recruiterProjectId} 
+          projectId={recruiterProjectId} 
           candidateEmail={userEmail} 
           onSendMessage={sendChatMessage} 
           incomingMessage={incomingChatMessage} 

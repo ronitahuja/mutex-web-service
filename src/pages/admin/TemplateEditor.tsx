@@ -112,9 +112,9 @@ const TreeNode: React.FC<{
 
 const SimpleFileExplorer: React.FC<{
   paths: string[];
-  templateId: string;
+  projectId: string;
   onDelete: (deletedPaths: string[]) => void;
-}> = ({ paths, templateId, onDelete }) => {
+}> = ({ paths, projectId, onDelete }) => {
   const tree = React.useMemo(() => buildTree(paths), [paths]);
   const [rootExpanded, setRootExpanded] = useState(true);
 
@@ -126,7 +126,7 @@ const SimpleFileExplorer: React.FC<{
   const handleOpen = useCallback(async (path: string, name: string) => {
     setOpenFile({ path, name, content: '', loading: true });
     try {
-      const content = await adminService.getProjectFileContent(templateId, path);
+      const content = await adminService.getProjectFileContent(projectId, path);
       const resolved = editedFiles[path] ?? content;
       setOpenFile({ path, name, content: resolved, loading: false });
       setEditedContent(resolved);
@@ -134,7 +134,7 @@ const SimpleFileExplorer: React.FC<{
       setOpenFile({ path, name, content: '(failed to load)', loading: false });
       setEditedContent('(failed to load)');
     }
-  }, [templateId, editedFiles]);
+  }, [projectId, editedFiles]);
 
   const handleSaveEdit = () => {
     if (!openFile) return;
@@ -151,7 +151,7 @@ const SimpleFileExplorer: React.FC<{
         zip.file(filePath, edited);
       } else {
         try {
-          const content = await adminService.getProjectFileContent(templateId, filePath);
+          const content = await adminService.getProjectFileContent(projectId, filePath);
           zip.file(filePath, content);
         } catch { /* skip binary */ }
       }
@@ -243,8 +243,8 @@ type Tab = 'info' | 'testcases' | 'files';
 
 const emptyTemplate = (): Partial<Project> => ({
   name: '', description: '', readme: '',
-  difficulty: 'MEDIUM', category: 'backend', language: 'JavaScript',
-  tags: [], dockerImage: 'node:18-alpine', startCommand: 'npm start',
+  difficulty: 'MEDIUM', category: 'backend', languages: [],
+  tags: [], dockerFilePath: 'Dockerfile',
   estimatedMinutes: 45, status: 'ACTIVE' as 'DRAFT' | 'ACTIVE' | 'ARCHIVED', order: 0,
   testCases: {},
 });
@@ -530,10 +530,24 @@ export default function TemplateEditor() {
 
                   <div className="ps-field-row" style={{ marginTop: 14 }}>
                     <div className="ps-field ps-field--grow">
-                      <label className="ps-label">Language</label>
+                      <label className="ps-label">Languages</label>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '8px' }}>
+                        {(form.languages || []).map(lang => (
+                          <span key={lang} style={{ background: '#f0f0f0', padding: '2px 8px', borderRadius: '12px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px', color: '#333' }}>
+                            {lang}
+                            <button onClick={() => setForm({ ...form, languages: (form.languages || []).filter(l => l !== lang) })} style={{ background: 'transparent', border: 'none', color: '#888', cursor: 'pointer', padding: 0, fontSize: '14px', lineHeight: 1 }}>×</button>
+                          </span>
+                        ))}
+                      </div>
                       <div className="ps-select-wrap">
-                        <select className="ps-select" value={form.language || 'JavaScript'} onChange={e => setForm({ ...form, language: e.target.value as any })}>
-                          {['JavaScript','TypeScript','Python','Go','Java','Rust','C++'].map(l => <option key={l}>{l}</option>)}
+                        <select className="ps-select" value="" onChange={e => {
+                          if (e.target.value) {
+                            const langs = form.languages || [];
+                            if (!langs.includes(e.target.value)) setForm({ ...form, languages: [...langs, e.target.value] });
+                          }
+                        }}>
+                          <option value="">Add language...</option>
+                          {['JavaScript','TypeScript','Python','Go','Java','Rust','C++'].map(l => <option key={l} value={l}>{l}</option>)}
                         </select>
                         <ChevronDown size={13} className="ps-select-icon" />
                       </div>
@@ -545,12 +559,8 @@ export default function TemplateEditor() {
                   </div>
 
                   <div className="ps-field" style={{ marginTop: 14 }}>
-                    <label className="ps-label">Docker Image</label>
-                    <input className="ps-input ps-input--mono" placeholder="node:18-alpine" value={form.dockerImage || ''} onChange={e => setForm({ ...form, dockerImage: e.target.value as any })} />
-                  </div>
-                  <div className="ps-field" style={{ marginTop: 14 }}>
-                    <label className="ps-label">Start Command</label>
-                    <input className="ps-input ps-input--mono" placeholder="npm start" value={form.startCommand || ''} onChange={e => setForm({ ...form, startCommand: e.target.value as any })} />
+                    <label className="ps-label">Dockerfile Path</label>
+                    <input className="ps-input ps-input--mono" placeholder="Dockerfile (or backend/Dockerfile)" value={form.dockerFilePath || ''} onChange={e => setForm({ ...form, dockerFilePath: e.target.value as any })} />
                   </div>
                   <div className="ps-field" style={{ marginTop: 14 }}>
                     <label className="ps-label">Display Order</label>
@@ -811,7 +821,7 @@ export default function TemplateEditor() {
             </div>
             <div className="ad-file-list">
               {fileTree.length > 0 && (
-                <SimpleFileExplorer paths={fileTree} templateId={form.id || id || ""} onDelete={(deletedPaths) => { setFileTree(prev => prev.filter(p => !deletedPaths.includes(p))); }} />
+                <SimpleFileExplorer paths={fileTree} projectId={form.id || id || ""} onDelete={(deletedPaths) => { setFileTree(prev => prev.filter(p => !deletedPaths.includes(p))); }} />
               )}
               
               {fileTree.length === 0 && (

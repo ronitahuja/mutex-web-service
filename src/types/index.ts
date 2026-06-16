@@ -32,10 +32,9 @@ export interface Project {
   readme: string;
   difficulty: 'EASY' | 'MEDIUM' | 'HARD';
   tags: string[];
-  language: string;
+  languages: string[];
   category: 'frontend' | 'backend' | 'fullstack';
-  dockerImage: string;
-  startCommand: string;
+  dockerFilePath: string;
   estimatedMinutes: number;
   testCases: Record<string, unknown>;
   status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
@@ -56,13 +55,12 @@ export interface ProjectFile {
 export interface ProjectSession {
   id: string;
   userId: string;
-  templateId?: string;
+  projectId?: string;
   name: string;
   description: string;
   files: ProjectFile[];
   testCases: Record<string, unknown>;
-  dockerImage: string;
-  startCommand: string;
+  dockerFilePath: string;
   status: 'ACTIVE' | 'SUBMITTED' | 'COMPLETED';
   elapsedSeconds: number;
   createdAt: string;

@@ -52,7 +52,7 @@ export default function InterviewEntry() {
         const sessions = await projectService.getMyProjects();
         // Only resume sessions that are still ACTIVE for this template
         const existingSession = sessions.find(
-          s => s.templateId === projectId && s.status === 'ACTIVE'
+          s => s.projectId === projectId && s.status === 'ACTIVE'
         );
         if (existingSession) {
           toast.success('Resuming interview session.');

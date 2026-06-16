@@ -37,15 +37,18 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ Project, onClick }) =>
     }
   };
 
-  const langColor = languageColors[Project.language?.toLowerCase()] || languageColors.default;
+  const primaryLang = Project.languages && Project.languages.length > 0 ? Project.languages[0] : 'default';
+  const langColor = languageColors[primaryLang.toLowerCase()] || languageColors.default;
 
   return (
-    <div className="project-card" onClick={handleClick} role="button" tabIndex={0}
+    <div className={`project-card ${Project.status === 'DRAFT' ? 'project-card-draft' : ''}`} onClick={handleClick} role="button" tabIndex={0}
       onKeyDown={(e) => e.key === 'Enter' && handleClick()}
       aria-label={`${Project.name} - ${Project.difficulty}`}
     >
       <div className="project-card-header">
-        <div className="project-card-lang-dot" style={{ backgroundColor: langColor }} title={Project.language} />
+        <div className="project-card-title-group">
+          <div className="project-card-lang-dot" style={{ backgroundColor: langColor }} title={primaryLang} />
+        </div>
         <span className="project-card-category" style={{ color: categoryColors[Project.category] || '#6b7280' }}>
           {Project.category}
         </span>
@@ -72,7 +75,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ Project, onClick }) =>
           <Clock size={13} />
           {Project.estimatedMinutes} min
         </span>
-        <span className="project-card-lang">{Project.language}</span>
+        <span className="project-card-lang">{Project.languages && Project.languages.length > 0 ? Project.languages.join(', ') : 'Unknown'}</span>
       </div>
     </div>
   );

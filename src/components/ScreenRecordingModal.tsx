@@ -10,7 +10,7 @@ interface ScreenRecordingModalProps {
 }
 
 interface Chunk {
-  s3Key: string;
+  recordingS3Key: string;
   startTimeMs?: number;
   endTimeMs?: number;
   uploadStatus?: string;
@@ -95,7 +95,7 @@ const LiveStreamView: React.FC<{ projectId: string; candidateEmail: string; isAc
           }
         } else if (msg.type === 'chat') {
           setMessages(prev => [...prev, {
-            templateId: projectId,
+            projectId: projectId,
             candidateEmail,
             sender: 'CANDIDATE',
             message: msg.text,
@@ -127,7 +127,7 @@ const LiveStreamView: React.FC<{ projectId: string; candidateEmail: string; isAc
     if (!chatText.trim()) return;
 
     const newMsg: InterviewChat = {
-      templateId: projectId,
+      projectId: projectId,
       candidateEmail,
       sender: 'RECRUITER',
       message: chatText.trim()
@@ -280,7 +280,7 @@ const RecordingsView: React.FC<{ projectId: string; candidateEmail: string; isAc
       }
 
       // Build chunk array from flat s3Keys list
-      const sortedChunks: Chunk[] = (data.s3ChunkKeys as string[]).map((key: string) => ({ s3Key: key }));
+      const sortedChunks: Chunk[] = (data.s3ChunkKeys as string[]).map((key: string) => ({ recordingS3Key: key }));
 
       if (sortedChunks.length === 0) {
         setError('No completed recordings yet.');
@@ -289,7 +289,7 @@ const RecordingsView: React.FC<{ projectId: string; candidateEmail: string; isAc
 
       setChunks(sortedChunks);
       setCurrentChunkIdx(0);
-      await loadVideoChunkUrl(sortedChunks[0].s3Key);
+      await loadVideoChunkUrl(sortedChunks[0].recordingS3Key);
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to load recording information.');
     } finally {
@@ -297,9 +297,9 @@ const RecordingsView: React.FC<{ projectId: string; candidateEmail: string; isAc
     }
   };
 
-  const loadVideoChunkUrl = async (s3Key: string) => {
+  const loadVideoChunkUrl = async (recordingS3Key: string) => {
     try {
-      const result = await recruiterService.getViewUrl(s3Key);
+      const result = await recruiterService.getViewUrl(recordingS3Key);
       // Full URL: prepend API_BASE if relative
       const fullUrl = result.startsWith('http') ? result : `${API_BASE}${result}`;
       setVideoUrl(fullUrl);
@@ -312,7 +312,7 @@ const RecordingsView: React.FC<{ projectId: string; candidateEmail: string; isAc
     if (currentChunkIdx < chunks.length - 1) {
       const nextIdx = currentChunkIdx + 1;
       setCurrentChunkIdx(nextIdx);
-      loadVideoChunkUrl(chunks[nextIdx].s3Key);
+      loadVideoChunkUrl(chunks[nextIdx].recordingS3Key);
     }
   };
 
@@ -320,7 +320,7 @@ const RecordingsView: React.FC<{ projectId: string; candidateEmail: string; isAc
     if (currentChunkIdx < chunks.length - 1) {
       const nextIdx = currentChunkIdx + 1;
       setCurrentChunkIdx(nextIdx);
-      loadVideoChunkUrl(chunks[nextIdx].s3Key);
+      loadVideoChunkUrl(chunks[nextIdx].recordingS3Key);
     }
   };
 
@@ -328,7 +328,7 @@ const RecordingsView: React.FC<{ projectId: string; candidateEmail: string; isAc
     if (currentChunkIdx > 0) {
       const prevIdx = currentChunkIdx - 1;
       setCurrentChunkIdx(prevIdx);
-      loadVideoChunkUrl(chunks[prevIdx].s3Key);
+      loadVideoChunkUrl(chunks[prevIdx].recordingS3Key);
     }
   };
 

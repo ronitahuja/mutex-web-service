@@ -2,7 +2,7 @@ import api from './api';
 
 export interface InterviewChat {
   id?: string;
-  templateId: string;
+  projectId: string;
   candidateEmail: string;
   sender: 'RECRUITER' | 'CANDIDATE';
   message: string;
@@ -10,8 +10,8 @@ export interface InterviewChat {
 }
 
 export const interviewChatService = {
-  getChatHistory: async (templateId: string, candidateEmail: string): Promise<InterviewChat[]> => {
-    const response = await api.get(`/api/interview/chat/${templateId}/${encodeURIComponent(candidateEmail)}`);
+  getChatHistory: async (projectId: string, candidateEmail: string): Promise<InterviewChat[]> => {
+    const response = await api.get(`/api/interview/chat/${projectId}/${encodeURIComponent(candidateEmail)}`);
     return response.data;
   },
 

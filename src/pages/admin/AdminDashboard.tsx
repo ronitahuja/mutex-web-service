@@ -254,7 +254,7 @@ export default function AdminDashboard() {
                         </td>
                         <td><span className={`ad-diff ${DIFF_COLOR[t.difficulty]||''}`}>{t.difficulty}</span></td>
                         <td className="ad-td-text">{t.category}</td>
-                        <td className="ad-td-text">{t.language}</td>
+                        <td className="ad-td-text">{t.languages?.join(', ')}</td>
                         <td><span className="ad-tc-count"><FlaskConical size={12}/>{Object.keys(t.testCases||{}).length}</span></td>
                         <td className="ad-td-text"><Clock size={12} style={{display:'inline',marginRight:4}}/>{t.estimatedMinutes}m</td>
                         <td>
