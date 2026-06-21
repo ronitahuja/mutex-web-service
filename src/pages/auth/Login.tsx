@@ -16,26 +16,36 @@ export const Login: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const isPractice = role !== 'recruiter';
+  const isPractice = role === 'practice';
+  const isRecruiter = role === 'recruiter';
+  const isTenantAdmin = role === 'tenant-admin';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) { toast.error('Please fill in all fields'); return; }
     setLoading(true);
     try {
-      const data = isPractice
-        ? await authService.loginPractice(email, password)
-        : await authService.loginRecruiter(email, password);
+      let data;
+      if (isPractice) {
+        data = await authService.loginPractice(email, password);
+      } else if (isRecruiter) {
+        data = await authService.loginRecruiter(email, password);
+      } else {
+        data = await authService.loginTenantAdmin(email, password);
+      }
+
       const user = {
         id: data.userId,
         name: data.name,
         email: data.email,
-        role: data.role as 'PRACTICE' | 'RECRUITER',
+        role: data.role as 'PRACTICE' | 'RECRUITER' | 'TENANT_ADMIN',
         emailVerified: data.emailVerified,
       } as any;
       setAuth(user, data.token);
-      toast.success(`Welcome back, ${data.name}!`);
-      navigate(isPractice ? '/practice' : '/recruiter');
+      toast.success(`Welcome back, ${data.name || 'User'}!`);
+      if (isPractice) navigate('/practice');
+      else if (isRecruiter) navigate('/recruiter');
+      else navigate('/tenant-admin');
     } catch {
       toast.error('Invalid email or password');
     } finally {
@@ -54,12 +64,14 @@ export const Login: React.FC = () => {
           </Link>
           <div className="login-left-headline">
             <h2 className="login-left-title">
-              {isPractice ? 'Level up your\ncoding skills' : 'Hire smarter\nwith mutex'}
+              {isPractice ? 'Level up your\ncoding skills' : isRecruiter ? 'Hire smarter\nwith mutex' : 'Manage your\norganization'}
             </h2>
             <p className="login-left-sub">
               {isPractice
                 ? 'Debug real codebases, get AI guidance, and prove what you can do.'
-                : 'Create real-world assessments and watch candidates in action.'}
+                : isRecruiter 
+                  ? 'Create real-world assessments and watch candidates in action.'
+                  : 'Manage your recruiters and oversee all operations.'}
             </p>
           </div>
           <div className="login-left-stats">
@@ -86,16 +98,23 @@ export const Login: React.FC = () => {
             </Link>
             <Link
               to="/login?role=recruiter"
-              className={`login-role-btn${!isPractice ? ' login-role-btn--active' : ''}`}
+              className={`login-role-btn${isRecruiter ? ' login-role-btn--active' : ''}`}
               id="login-role-recruiter"
             >
               Recruiter
+            </Link>
+            <Link
+              to="/login?role=tenant-admin"
+              className={`login-role-btn${isTenantAdmin ? ' login-role-btn--active' : ''}`}
+              id="login-role-tenant-admin"
+            >
+              Admin
             </Link>
           </div>
 
           <h1 className="login-title">Welcome back</h1>
           <p className="login-subtitle">
-            {isPractice ? 'Sign in to your practice account' : 'Sign in to your recruiter account'}
+            {isPractice ? 'Sign in to your practice account' : isRecruiter ? 'Sign in to your recruiter account' : 'Sign in to your admin account'}
           </p>
 
           <form onSubmit={handleSubmit} noValidate className="login-form">
@@ -150,19 +169,21 @@ export const Login: React.FC = () => {
             >
               {loading
                 ? <span className="lf-spinner" />
-                : `Sign In as ${isPractice ? 'Practitioner' : 'Recruiter'}`}
+                : `Sign In as ${isPractice ? 'Practitioner' : isRecruiter ? 'Recruiter' : 'Admin'}`}
             </button>
           </form>
 
-          <p className="login-switch">
-            Don't have an account?{' '}
-            <Link
-              to={isPractice ? '/signup/practice' : '/signup/recruiter'}
-              className="login-switch-link"
-            >
-              Sign up
-            </Link>
-          </p>
+          {!isTenantAdmin && (
+            <p className="login-switch">
+              Don't have an account?{' '}
+              <Link
+                to={isPractice ? '/signup/practice' : '/login?role=recruiter'}
+                className="login-switch-link"
+              >
+                {isPractice ? 'Sign up' : 'Contact your admin'}
+              </Link>
+            </p>
+          )}
         </div>
       </div>
     </div>

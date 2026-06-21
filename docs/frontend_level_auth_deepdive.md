@@ -17,7 +17,7 @@ The root entry point (`/`) of the application. It directs users to either log in
 Handles authentication for existing users based on their role tab selection (Practice vs Recruiter).
 
 - **Sequence:** 1
-- **Call:** `POST /api/auth/login/practice` OR `POST /api/auth/login/recruiter`
+- **Call:** `POST /api/auth/login/practice` OR `POST /api/auth/login/recruiter` OR `POST /api/auth/login/tenant-admin`
 - **Request:** 
   ```json
   {
@@ -32,7 +32,7 @@ Handles authentication for existing users based on their role tab selection (Pra
     "id": "uuid",
     "email": "user@example.com",
     "name": "John Doe",
-    "role": "PRACTICE_USER" // or "RECRUITER"
+    "role": "PRACTICE" // or "RECRUITER" or "TENANT_ADMIN"
   }
   ```
 
@@ -65,12 +65,12 @@ Handles new registrations for developers/students wanting to use the practice pl
 
 - **Sequence:** 2 (Verify OTP)
 - **Call:** `POST /api/auth/verify-email`
-- **Request:** Query Parameters: `email={string}&otp={string}&role=PRACTICE_USER`
+- **Request:** Query Parameters: `email={string}&otp={string}&role=PRACTICE`
 - **Response:** `LoginResponse`
 
 - **Sequence:** 3 (Resend OTP - Optional)
 - **Call:** `POST /api/auth/resend-otp`
-- **Request:** Query Parameters: `email={string}&role=PRACTICE_USER`
+- **Request:** Query Parameters: `email={string}&role=PRACTICE`
 - **Response:** 
   ```json
   {
@@ -78,46 +78,7 @@ Handles new registrations for developers/students wanting to use the practice pl
   }
   ```
 
----
 
-## Page: SignupRecruiter
-Handles new registrations for company recruiters. After submission, it transitions to an OTP verification view.
-
-- **Sequence:** 1 (Submit Registration)
-- **Call:** `POST /api/auth/signup/recruiter`
-- **Request:** 
-  ```json
-  {
-    "name": "string",
-    "companyEmail": "string",
-    "password": "string",
-    "companyName": "string",
-    "companyWebsite": "string"
-  }
-  ```
-- **Response:** 
-  ```json
-  {
-    "message": "string"
-  }
-  ```
-
-- **Sequence:** 2 (Verify OTP)
-- **Call:** `POST /api/auth/verify-email`
-- **Request:** Query Parameters: `email={string}&otp={string}&role=RECRUITER`
-- **Response:** `LoginResponse`
-
-- **Sequence:** 3 (Resend OTP - Optional)
-- **Call:** `POST /api/auth/resend-otp`
-- **Request:** Query Parameters: `email={string}&role=RECRUITER`
-- **Response:** 
-  ```json
-  {
-    "message": "string"
-  }
-  ```
-
----
 
 ## Page: Candidate OTP / Login
 Handles authentication for candidates invited to an interview. 

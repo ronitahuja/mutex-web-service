@@ -1,17 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminService } from '../../services/adminService';
-import type { AdminRecruiter } from '../../services/adminService';
+import type { AdminRecruiter, AdminTenant } from '../../services/adminService';
 import type { Project } from '../../types';
 import { useAdminStore } from '../../store/adminAuthStore';
 import {
   Code2, Plus, Edit2, Trash2, Eye, EyeOff,
   FlaskConical, Clock, Tag, Layers, Zap, LogOut,
-  UserCheck, ShieldCheck, Building2, X, Mail, Lock, User, Globe, AlertTriangle
+  UserCheck, ShieldCheck, Building2, X, Mail, Lock, User, Globe, AlertTriangle, Users
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-type Tab = 'challenges' | 'admins' | 'recruiters';
+type Tab = 'challenges' | 'admins' | 'recruiters' | 'tenantAdmins';
 
 const DIFF_COLOR: Record<string, string> = {
   EASY: 'ad-diff--easy', MEDIUM: 'ad-diff--medium', HARD: 'ad-diff--hard',
@@ -44,11 +44,19 @@ export default function AdminDashboard() {
   const [recForm, setRecForm] = useState({ name: '', companyEmail: '', password: '', companyName: '', companyWebsite: '' });
   const [savingRec, setSavingRec] = useState(false);
 
+  // ── Tenant Admins state ──
+  const [tenantAdmins, setTenantAdmins] = useState<AdminTenant[]>([]);
+  const [loadingTA, setLoadingTA] = useState(false);
+  const [showAddTenantAdmin, setShowAddTenantAdmin] = useState(false);
+  const [taForm, setTaForm] = useState({ email: '', phone: '', companyName: '', logo: null as File | null });
+  const [savingTA, setSavingTA] = useState(false);
+
   useEffect(() => { loadprojects(); }, []);
 
   useEffect(() => {
     if (activeTab === 'admins' && admins.length === 0)     loadAdmins();
     if (activeTab === 'recruiters' && recruiters.length === 0) loadRecruiters();
+    if (activeTab === 'tenantAdmins' && tenantAdmins.length === 0) loadTenantAdmins();
   }, [activeTab]);
 
   // ── loaders ──
@@ -71,6 +79,13 @@ export default function AdminDashboard() {
     try { setRecruiters(await adminService.listRecruiters()); }
     catch { toast.error('Failed to load recruiters'); }
     finally { setLoadingR(false); }
+  };
+
+  const loadTenantAdmins = async () => {
+    setLoadingTA(true);
+    try { setTenantAdmins(await adminService.listTenantAdmins()); }
+    catch { toast.error('Failed to load tenant admins'); }
+    finally { setLoadingTA(false); }
   };
 
   // ── challenge actions ──
@@ -150,9 +165,33 @@ export default function AdminDashboard() {
     } catch { toast.error('Failed'); }
   };
 
+  // ── tenant admin actions ──
+  const handleAddTenantAdmin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!taForm.email || !taForm.phone || !taForm.companyName || !taForm.logo) {
+      toast.error('Fill all required fields including logo'); return;
+    }
+    setSavingTA(true);
+    try {
+      await adminService.createTenantAdmin({
+        email: taForm.email,
+        phone: taForm.phone,
+        companyName: taForm.companyName,
+        logo: taForm.logo,
+      });
+      toast.success('Tenant Admin created');
+      setTaForm({ email: '', phone: '', companyName: '', logo: null });
+      setShowAddTenantAdmin(false);
+      loadTenantAdmins();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.message || 'Failed to create tenant admin');
+    } finally { setSavingTA(false); }
+  };
+
   const TABS = [
     { id: 'challenges' as Tab, label: 'Challenges', icon: <Code2 size={15} />, count: projects.length },
     { id: 'admins'     as Tab, label: 'Admins',      icon: <ShieldCheck size={15} />, count: admins.length },
+    { id: 'tenantAdmins' as Tab, label: 'Tenant Admins', icon: <Users size={15} />, count: tenantAdmins.length },
     { id: 'recruiters' as Tab, label: 'Recruiters',  icon: <Building2 size={15} />,  count: recruiters.length },
   ];
 
@@ -189,6 +228,11 @@ export default function AdminDashboard() {
             {activeTab === 'recruiters' && (
               <button className="ad-create-btn" onClick={() => setShowAddRecruiter(true)}>
                 <Plus size={15} /> Add Recruiter
+              </button>
+            )}
+            {activeTab === 'tenantAdmins' && (
+              <button className="ad-create-btn" onClick={() => setShowAddTenantAdmin(true)}>
+                <Plus size={15} /> Add Tenant Admin
               </button>
             )}
             <button className="ad-logout-btn" onClick={() => { adminLogout(); navigate('/admin/login'); }} title="Sign out">
@@ -309,6 +353,50 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        {/* ══════════ TENANT ADMINS TAB ══════════ */}
+        {activeTab === 'tenantAdmins' && (
+          <div className="ad-table-wrap">
+            <div className="ad-table-header">
+              <h2 className="ad-table-title">Tenant Admins</h2>
+              <p className="ad-table-sub">Tenant Admins can manage their own recruiters.</p>
+            </div>
+            {loadingTA ? <div className="ad-loading">Loading…</div>
+            : tenantAdmins.length === 0 ? (
+              <div className="ad-empty">
+                <Users size={40} className="ad-empty-icon"/>
+                <p className="ad-empty-title">No tenant admins yet</p>
+                <p className="ad-empty-sub">Add tenant admin accounts here.</p>
+                <button className="ad-create-btn" onClick={()=>setShowAddTenantAdmin(true)}><Plus size={15}/>Add First Tenant Admin</button>
+              </div>
+            ) : (
+              <table className="ad-table">
+                <thead><tr><th>Logo</th><th>Company</th><th>Email</th><th>Phone</th><th>Verified</th><th>Joined</th><th/></tr></thead>
+                <tbody>
+                  {tenantAdmins.map(ta => (
+                    <tr key={ta.id} className="ad-row">
+                      <td className="ad-td-text">
+                        <img src={`/api/public/${ta.companyLogoKey}`} alt={ta.companyName} style={{width: 32, height: 32, borderRadius: 4, objectFit: 'cover'}} />
+                      </td>
+                      <td className="ad-td-text" style={{fontWeight:600,color:'#111827'}}>{ta.companyName}</td>
+                      <td className="ad-td-text"><Mail size={13} style={{marginRight:6,verticalAlign:'middle'}}/>{ta.email}</td>
+                      <td className="ad-td-text">{ta.phone}</td>
+                      <td>
+                        <span className={`ad-status-btn ${ta.emailVerified?'ad-status-btn--active':'ad-status-btn--hidden'}`} style={{cursor:'default'}}>
+                          {ta.emailVerified ? <><UserCheck size={11}/>Verified</> : 'Unverified'}
+                        </span>
+                      </td>
+                      <td className="ad-td-text">{ta.createdAt ? new Date(ta.createdAt).toLocaleDateString() : '—'}</td>
+                      <td className="ad-td-actions">
+                         {/* Optional delete action can be added here */}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        )}
+
         {/* ══════════ RECRUITERS TAB ══════════ */}
         {activeTab === 'recruiters' && (
           <div className="ad-table-wrap">
@@ -378,6 +466,43 @@ export default function AdminDashboard() {
               <div className="ad-modal-footer">
                 <button type="button" className="ad-modal-cancel" onClick={()=>setShowAddAdmin(false)}>Cancel</button>
                 <button type="submit" className="ad-modal-save" disabled={savingAdmin}>{savingAdmin?'Adding…':'Add Admin'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ══════════ ADD TENANT ADMIN MODAL ══════════ */}
+      {showAddTenantAdmin && (
+        <div className="ad-modal-overlay" onClick={()=>setShowAddTenantAdmin(false)}>
+          <div className="ad-modal" onClick={e=>e.stopPropagation()}>
+            <div className="ad-modal-header">
+              <div className="ad-modal-title-row">
+                <Users size={20} className="ad-modal-icon"/>
+                <h3 className="ad-modal-title">Add Tenant Admin</h3>
+              </div>
+              <button className="ad-modal-close" onClick={()=>setShowAddTenantAdmin(false)}><X size={18}/></button>
+            </div>
+            <form onSubmit={handleAddTenantAdmin} className="ad-modal-body">
+              <div className="ad-modal-field">
+                <label className="ad-modal-label"><Mail size={13}/> Email <span className="ps-required">*</span></label>
+                <input className="ad-modal-input" type="email" placeholder="admin@company.com" value={taForm.email} onChange={e=>setTaForm({...taForm,email:e.target.value})}/>
+              </div>
+              <div className="ad-modal-field">
+                <label className="ad-modal-label">Phone <span className="ps-required">*</span></label>
+                <input className="ad-modal-input" placeholder="+1234567890" value={taForm.phone} onChange={e=>setTaForm({...taForm,phone:e.target.value})}/>
+              </div>
+              <div className="ad-modal-field">
+                <label className="ad-modal-label"><Building2 size={13}/> Company Name <span className="ps-required">*</span></label>
+                <input className="ad-modal-input" placeholder="Acme Corp" value={taForm.companyName} onChange={e=>setTaForm({...taForm,companyName:e.target.value})}/>
+              </div>
+              <div className="ad-modal-field">
+                <label className="ad-modal-label">Company Logo <span className="ps-required">*</span></label>
+                <input className="ad-modal-input" type="file" accept="image/*" onChange={e=>setTaForm({...taForm,logo: e.target.files?.[0] || null})}/>
+              </div>
+              <div className="ad-modal-footer">
+                <button type="button" className="ad-modal-cancel" onClick={()=>setShowAddTenantAdmin(false)}>Cancel</button>
+                <button type="submit" className="ad-modal-save" disabled={savingTA}>{savingTA?'Creating…':'Create Tenant Admin'}</button>
               </div>
             </form>
           </div>

@@ -56,6 +56,17 @@ The main operational hub for viewing/managing global recruiters, platform admini
 - **Request:** None
 - **Response:** `void`
 
+### Tenant Admin Management
+- **Sequence:** 1 (Fetch Tenant Admins)
+- **Call:** `GET /api/admin/tenant-admins`
+- **Request:** None
+- **Response:** `TenantAdmin[]`
+
+- **Sequence:** 2 (Create Tenant Admin)
+- **Call:** `POST /api/admin/tenant-admins`
+- **Request:** `FormData` (name, email, phone, companyName, logo: Blob)
+- **Response:** `TenantAdmin`
+
 ### Admin Management
 - **Sequence:** 1 (Fetch Admins)
 - **Call:** `GET /api/admin/auth/users`

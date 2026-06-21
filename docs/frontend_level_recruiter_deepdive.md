@@ -133,12 +133,12 @@ Detailed configuration view for a specific project. Allows recruiters to edit pr
 ### Candidate Settings & Recordings
 
 - **Sequence:** 1 (Get Candidate LLM Settings)
-- **Call:** `GET /api/recruiter/projects/{projectId}/candidates/{email}/llm-settings`
+- **Call:** `GET /api/recruiter/projects/{projectId}/settings/llm/{email}`
 - **Request:** None
 - **Response:** `UserLLMSettings`
 
 - **Sequence:** 2 (Save Candidate LLM Settings)
-- **Call:** `PUT /api/recruiter/projects/{projectId}/candidates/{email}/llm-settings`
+- **Call:** `PUT /api/recruiter/projects/{projectId}/settings/llm/{email}`
 - **Request:** `UserLLMSettings`
 - **Response:** `void`
 
@@ -156,3 +156,21 @@ Detailed configuration view for a specific project. Allows recruiters to edit pr
 - **Call:** `GET /api/recruiter/recordings/view-url`
 - **Request:** Query Parameters: `recordingS3Key={string}`
 - **Response:** `{ url: string }`
+
+### AI Settings Tab
+*   **Page**: ProjectSettings.tsx
+*   **Sequence**: 6
+*   **Call**: PUT /api/recruiter/projects/{projectId}
+*   **Request**: llmOptions array containing provider, model, apiKey, systemPrompt, skillS3Key, and mcpConfig.
+*   **Response**: Updated project entity.
+### Terminal Command Approvals
+
+- **Sequence:** 1 (Subscribe to Notifications)
+- **Call:** `GET /api/terminal/notifications/{projectId}`
+- **Request:** Server-Sent Events (SSE) connection
+- **Response:** Stream of `COMMAND_APPROVAL_REQUEST` events containing `command` and `sessionId`.
+
+- **Sequence:** 2 (Approve/Reject Command)
+- **Call:** `POST /api/terminal/{sessionId}/approve-command`
+- **Request:** Query Parameters: `approved={boolean}`
+- **Response:** `void`

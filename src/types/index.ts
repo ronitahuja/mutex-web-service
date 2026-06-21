@@ -35,11 +35,13 @@ export interface Project {
   languages: string[];
   category: 'frontend' | 'backend' | 'fullstack';
   dockerFilePath: string;
+  indexingStatus?: 'NONE' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
   estimatedMinutes: number;
   testCases: Record<string, unknown>;
   status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
   thumbnailUrl?: string;
   order: number;
+  llmOptions?: LlmOption[];
   createdAt: string;
   updatedAt: string;
 }
@@ -62,6 +64,7 @@ export interface ProjectSession {
   testCases: Record<string, unknown>;
   dockerFilePath: string;
   status: 'ACTIVE' | 'SUBMITTED' | 'COMPLETED';
+  llmOptions?: LlmOptionPublic[];
   elapsedSeconds: number;
   createdAt: string;
   updatedAt: string;
@@ -71,6 +74,23 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   timestamp: string;
+}
+
+export interface LlmOption {
+  id?: string;
+  provider: string; // OPENAI, GEMINI, CLAUDE
+  model: string;
+  apiKey?: string;
+  temperature?: number;
+  systemPrompt?: string;
+  skillS3Key?: string;
+  mcpConfig?: string;
+}
+
+export interface LlmOptionPublic {
+  id: string;
+  provider: string;
+  model: string;
 }
 
 export interface LLMProvider {

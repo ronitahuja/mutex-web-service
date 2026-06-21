@@ -26,8 +26,9 @@ export const EditorPage: React.FC = () => {
   const { setCurrentFile, openFile } = useEditorStore();
   const { start, setElapsed, reset } = useTimerStore();
 
-  const [bottomTab, setBottomTab] = useState<'terminal' | 'readme' | 'tests'>('terminal');
+  const [bottomTab, setBottomTab] = useState<'terminal' | 'readme' | 'tests' | 'preview'>('terminal');
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [previewPort, setPreviewPort] = useState<number | null>(null);
 
   // Panel visibility toggles — exactly like VS Code
   const [showSidebar, setShowSidebar] = useState(true);
@@ -259,13 +260,15 @@ export const EditorPage: React.FC = () => {
           </button>
 
           {/* Chat toggle */}
-          <button
-            className={`vscode-activity-icon${showChatPanel ? ' vscode-activity-icon--active' : ''}`}
-            title={showChatPanel ? 'Hide AI Chat (Ctrl+Shift+A)' : 'Show AI Chat (Ctrl+Shift+A)'}
-            onClick={() => setShowChatPanel(v => !v)}
-          >
-            <Bot size={22} />
-          </button>
+          {project?.llmOptions && project.llmOptions.length > 0 && (
+            <button
+              className={`vscode-activity-icon${showChatPanel ? ' vscode-activity-icon--active' : ''}`}
+              title={showChatPanel ? 'Hide AI Chat (Ctrl+Shift+A)' : 'Show AI Chat (Ctrl+Shift+A)'}
+              onClick={() => setShowChatPanel(v => !v)}
+            >
+              <Bot size={22} />
+            </button>
+          )}
         </div>
 
         {/* Sidebar / Explorer — conditionally rendered */}
@@ -310,13 +313,13 @@ export const EditorPage: React.FC = () => {
             <div className="vscode-bottom-panel">
               {/* Panel tab bar */}
               <div className="vscode-panel-tabs">
-                {(['terminal', 'readme', 'tests'] as const).map((tab) => (
+                {(['terminal', 'preview', 'readme', 'tests'] as const).map((tab) => (
                   <button
                     key={tab}
                     className={`vscode-panel-tab${bottomTab === tab ? ' vscode-panel-tab--active' : ''}`}
                     onClick={() => setBottomTab(tab)}
                   >
-                    {tab === 'terminal' ? 'TERMINAL' : tab === 'readme' ? 'README' : 'TEST RESULTS'}
+                    {tab === 'terminal' ? 'TERMINAL' : tab === 'preview' ? 'WEB PREVIEW' : tab === 'readme' ? 'README' : 'TEST RESULTS'}
                   </button>
                 ))}
                 {/* Close panel button on right side of tab bar */}
@@ -331,7 +334,31 @@ export const EditorPage: React.FC = () => {
 
               {/* Panel content */}
               <div className="vscode-panel-content">
-                {bottomTab === 'terminal' && <Terminal projectId={id || ''} onReady={handleContainerReady} />}
+                {bottomTab === 'terminal' && (
+                  <Terminal 
+                    projectId={id || ''} 
+                    onReady={handleContainerReady} 
+                    onPreviewOpen={(port) => {
+                      setPreviewPort(port);
+                      setBottomTab('preview');
+                    }}
+                  />
+                )}
+                {bottomTab === 'preview' && (
+                  <div style={{ width: '100%', height: '100%', background: '#fff' }}>
+                    {previewPort ? (
+                      <iframe 
+                        src={`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/preview/${id}/${previewPort}/`}
+                        style={{ width: '100%', height: '100%', border: 'none' }}
+                        title="Web Preview"
+                      />
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#666' }}>
+                        No preview port selected. Click a localhost URL in the terminal.
+                      </div>
+                    )}
+                  </div>
+                )}
                 {bottomTab === 'readme' && (
                   <div className="vscode-readme-content">
                     <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 13, color: '#ccc', fontFamily: 'Consolas, monospace' }}>
@@ -350,10 +377,10 @@ export const EditorPage: React.FC = () => {
         </div>
 
         {/* Right: AI Chat — conditionally rendered */}
-        {showChatPanel && (
+        {showChatPanel && project?.llmOptions && project.llmOptions.length > 0 && (
           <div className="vscode-right-panel">
             {/* Chat panel close button in header (handled inside AiChat) */}
-            <AiChat projectId={id || ''} onClose={() => setShowChatPanel(false)} />
+            <AiChat projectId={id || ''} llmOptions={project.llmOptions} onClose={() => setShowChatPanel(false)} />
           </div>
         )}
       </div>
@@ -404,3 +431,4 @@ export const EditorPage: React.FC = () => {
     </div>
   );
 };
+

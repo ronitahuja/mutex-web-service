@@ -13,6 +13,17 @@ export type AdminRecruiter = {
   createdAt: string;
 };
 
+export type AdminTenant = {
+  id: string;
+  name?: string;
+  email: string;
+  phone: string;
+  companyName: string;
+  companyLogoKey: string;
+  emailVerified: boolean;
+  createdAt: string;
+};
+
 export const adminService = {
   // ─── Projects ─────────────────────────────────────────────────────────────
   listProjects: async (): Promise<Project[]> => {
@@ -83,6 +94,25 @@ export const adminService = {
   },
   deleteRecruiter: async (id: string): Promise<void> => {
     await adminApi.delete(`${BASE}/recruiters/${id}`);
+  },
+
+  // ─── Tenant Admins ──────────────────────────────────────────────────────
+  listTenantAdmins: async (): Promise<AdminTenant[]> => {
+    const res = await adminApi.get(`${BASE}/tenant-admins`);
+    return res.data;
+  },
+  createTenantAdmin: async (data: {
+    email: string; phone: string; companyName: string; logo: File;
+  }): Promise<AdminTenant> => {
+    const formData = new FormData();
+    formData.append('email', data.email);
+    formData.append('phone', data.phone);
+    formData.append('companyName', data.companyName);
+    formData.append('file', data.logo);
+    const res = await adminApi.post(`${BASE}/tenant-admins`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return res.data.data ?? res.data;
   },
 
   // ─── Admins (via auth controller) ──────────────────────────────────────

@@ -4,13 +4,14 @@ import { Toaster } from 'react-hot-toast';
 import { LandingPage } from './pages/auth/LandingPage';
 import { Login } from './pages/auth/Login';
 import { SignupPractice } from './pages/auth/SignupPractice';
-import { SignupRecruiter } from './pages/auth/SignupRecruiter';
 import { PracticeDashboard } from './pages/practice/Dashboard';
 import { EditorPage } from './pages/practice/editor/EditorPage';
 import InterviewEntry from './pages/practice/InterviewEntry';
 import RecruiterDashboard from './pages/recruiter/Dashboard';
 
 import ProjectSettings from './pages/recruiter/ProjectSettings';
+import TenantAdminDashboard from './pages/tenant-admin/TenantAdminDashboard';
+import TenantAdminOnboarding from './pages/tenant-admin/TenantAdminOnboarding';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import TemplateEditor from './pages/admin/TemplateEditor';
 import AdminLogin from './pages/admin/AdminLogin';
@@ -36,7 +37,6 @@ function App() {
             <Route path="/" element={<LandingPage />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup/practice" element={<SignupPractice />} />
-            <Route path="/signup/recruiter" element={<SignupRecruiter />} />
             
             <Route path="/practice" element={<PracticeDashboard />} />
             <Route path="/practice/project/:id" element={<EditorPage />} />
@@ -45,6 +45,9 @@ function App() {
             <Route path="/recruiter" element={<RecruiterDashboard />} />
 
             <Route path="/recruiter/projects/:id/settings" element={<ProjectSettings />} />
+
+            <Route path="/tenant-admin" element={<TenantAdminDashboard />} />
+            <Route path="/tenant-admin/onboard" element={<TenantAdminOnboarding />} />
 
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin" element={<AdminProtectedRoute><AdminDashboard /></AdminProtectedRoute>} />

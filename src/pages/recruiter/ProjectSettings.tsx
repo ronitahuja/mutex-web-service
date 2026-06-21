@@ -4,12 +4,16 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { recruiterService } from '../../services/recruiterService';
 import { ScreenRecordingModal } from '../../components/ScreenRecordingModal';
 import type { Project } from '../../types';
+import { LlmConfigModal } from '../../components/LlmConfigModal';
+
+import {
 import {
   ArrowLeft, Plus, Trash2, Edit2, X,
   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
-  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle
+  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle, Bot, MessageCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import RecruiterChatPanel from './RecruiterChatPanel';
 
 
 /* ── File Explorer ── */
@@ -245,11 +249,11 @@ const TYPE_META = {
 };
 
 /* ── tabs ── */
-type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'recordings';
+type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'recordings' | 'ai';
 
 const emptyTemplate = (): Partial<Project> => ({
   name: '', description: '', readme: '',
-  difficulty: 'MEDIUM', category: 'backend', languages: ['JavaScript'],
+  difficulty: 'MEDIUM', category: 'backend', languages: [],
   tags: [], dockerFilePath: 'Dockerfile',
   estimatedMinutes: 45,
   testCases: {},
@@ -275,8 +279,11 @@ export default function ProjectSettings() {
   const [recordingCandidates, setRecordingCandidates] = useState<string[]>([]);
   const [selectedRecCandidate, setSelectedRecCandidate] = useState<string | null>(null);
   const [candidateRecordings, setCandidateRecordings] = useState<any[]>([]);
+  const [isLlmModalOpen, setIsLlmModalOpen] = useState(false);
   const [selectedVideoUrl, setSelectedVideoUrl] = useState<string | null>(null);
   const [loadingRecordings, setLoadingRecordings] = useState(false);
+  const [activeChatCandidate, setActiveChatCandidate] = useState<string | null>(null);
+  const [approvalRequests, setApprovalRequests] = useState<any[]>([]);
 
   const [editingTC, setEditingTC]   = useState<TC | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
@@ -303,6 +310,21 @@ export default function ProjectSettings() {
     } else {
       setLoading(false);
     }
+  }, [id, isNew]);
+
+  useEffect(() => {
+    if (!id || isNew) return;
+    const evtSource = new EventSource(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/terminal/notifications/${id}`);
+    evtSource.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (data.type === 'COMMAND_APPROVAL') {
+          toast(`Candidate wants to run: ${data.command}`, { icon: '⚠️' });
+          setApprovalRequests(prev => [...prev, data]);
+        }
+      } catch (err) {}
+    };
+    return () => evtSource.close();
   }, [id, isNew]);
 
   useEffect(() => {
@@ -505,6 +527,7 @@ export default function ProjectSettings() {
     { id: 'files',     label: 'Starter Files', icon: <FileSearch size={15}/> },
     { id: 'candidates', label: 'Candidates', icon: <UserPlus size={15}/> },
     { id: 'recordings', label: 'Recordings', icon: <Film size={15}/> },
+    { id: 'ai',         label: 'AI Settings', icon: <Bot size={15}/> },
   ];
 
   return (
@@ -535,36 +558,37 @@ export default function ProjectSettings() {
             </button>
           ))}
         </div>
-        {/* Action button — Next on all tabs except last, Save on last tab */}
         {(() => {
-          const currentIdx = TABS.findIndex(t => t.id === activeTab);
-          const isLastTab = currentIdx === TABS.length - 1;
-          if (isLastTab) {
+            const currentIdx = TABS.findIndex(t => t.id === activeTab);
+            const isLastTab = currentIdx === TABS.length - 1;
+            const disablePublish = form.indexingStatus && form.indexingStatus !== 'COMPLETED' && form.indexingStatus !== 'NONE';
+            if (isLastTab) {
+              return (
+                <button
+                  className="ps-drawer-save"
+                  onClick={handlePublish}
+                  disabled={saving || disablePublish}
+                  style={{ fontSize: 13, padding: '7px 20px', marginRight: 8, background: form.status === 'ACTIVE' ? '#059669' : disablePublish ? '#9ca3af' : undefined }}
+                  title={disablePublish ? 'Please wait for codebase indexing to finish before publishing' : ''}
+                >
+                  {saving ? 'Saving...' : disablePublish ? 'Indexing...' : form.status === 'ACTIVE' ? 'Saved' : 'Save'}
+                </button>
+              );
+            }
             return (
               <button
                 className="ps-drawer-save"
-                onClick={handlePublish}
+                onClick={async () => {
+                  if (!form.name?.trim()) { toast.error('Please enter a Challenge Name first'); return; }
+                  await handleSave(true);
+                  setTab(TABS[currentIdx + 1].id);
+                }}
                 disabled={saving}
-                style={{ fontSize: 13, padding: '7px 20px', marginRight: 8, background: form.status === 'ACTIVE' ? '#059669' : undefined }}
+                style={{ fontSize: 13, padding: '7px 20px', marginRight: 8 }}
               >
-                {saving ? 'Saving…' : form.status === 'ACTIVE' ? '✓ Saved' : 'Save'}
+                {saving ? 'Saving…' : 'Next →'}
               </button>
             );
-          }
-          return (
-            <button
-              className="ps-drawer-save"
-              onClick={async () => {
-                if (!form.name?.trim()) { toast.error('Please enter a Challenge Name first'); return; }
-                await handleSave(true);
-                setTab(TABS[currentIdx + 1].id);
-              }}
-              disabled={saving}
-              style={{ fontSize: 13, padding: '7px 20px', marginRight: 8 }}
-            >
-              {saving ? 'Saving…' : 'Next →'}
-            </button>
-          );
         })()}
       </div>
 
@@ -1081,13 +1105,22 @@ export default function ProjectSettings() {
                             <td style={{ padding: '12px 8px', textAlign: 'right' }}>
                               <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
                                 {c.active !== false && c.otpVerified && (
-                                  <button 
-                                    onClick={() => setViewingCandidate(c.userEmail)}
-                                    className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
-                                    title="View Screen Recording"
-                                  >
-                                    <Eye size={18} />
-                                  </button>
+                                  <>
+                                    <button 
+                                      onClick={() => setActiveChatCandidate(c.userEmail)}
+                                      className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
+                                      title="Live Chat & Terminals"
+                                    >
+                                      <MessageCircle size={18} />
+                                    </button>
+                                    <button 
+                                      onClick={() => setViewingCandidate(c.userEmail)}
+                                      className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
+                                      title="View Screen Recording"
+                                    >
+                                      <Eye size={18} />
+                                    </button>
+                                  </>
                                 )}
                                 {c.active !== false && (
                                   <button 
@@ -1236,7 +1269,76 @@ export default function ProjectSettings() {
             )}
           </div>
         )}
+
+        {activeTab === 'ai' && (
+          <div className="ps-section">
+            <div className="ps-section-header">
+              <div>
+                <h2 className="ps-section-title">AI Model Settings</h2>
+                <p className="ps-section-sub">Manage LLM configurations for this project's AI Chat.</p>
+              </div>
+              <button className="ps-add-btn" onClick={() => setIsLlmModalOpen(true)}>
+                <Plus size={14} /> Add Config
+              </button>
+            </div>
+            <div className="ps-section-content" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {(!form.llmOptions || form.llmOptions.length === 0) ? (
+                <div className="ps-empty" style={{ background: 'transparent' }}>
+                  <p className="ps-empty-sub">No AI configurations added yet. Click "Add Config" to create one.</p>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+                  {form.llmOptions.map((opt, idx) => (
+                    <div key={opt.id || idx} style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 16, background: '#fff' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <Bot size={18} color="#3b82f6" />
+                          <span style={{ fontWeight: 600, color: '#1f2937' }}>{opt.provider.toUpperCase()}</span>
+                        </div>
+                        <button 
+                          onClick={() => {
+                            const newOpts = [...(form.llmOptions || [])];
+                            newOpts.splice(idx, 1);
+                            setForm({ ...form, llmOptions: newOpts });
+                          }}
+                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                      <div style={{ fontSize: 13, color: '#4b5563', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div><strong>Model:</strong> {opt.model}</div>
+                        {opt.temperature !== undefined && <div><strong>Temperature:</strong> {opt.temperature}</div>}
+                        {opt.systemPrompt && <div style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}><strong>Prompt:</strong> {opt.systemPrompt}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
+
+      <LlmConfigModal
+        isOpen={isLlmModalOpen}
+        onClose={() => setIsLlmModalOpen(false)}
+        onSave={async (config) => {
+          const newOpt = {
+            id: Math.random().toString(36).substr(2, 9),
+            provider: config.provider,
+            model: config.model,
+            apiKey: config.credentials.apiKey,
+            temperature: 0.7,
+          };
+          setForm(prev => ({
+            ...prev,
+            llmOptions: [...(prev.llmOptions || []), newOpt]
+          }));
+          setIsLlmModalOpen(false);
+          toast.success("LLM Configuration added. Remember to save the project.");
+        }}
+      />
 
       <ScreenRecordingModal 
         isOpen={!!viewingCandidate} 
@@ -1247,3 +1349,5 @@ export default function ProjectSettings() {
     </div>
   );
 }
+
+

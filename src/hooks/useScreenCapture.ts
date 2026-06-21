@@ -138,12 +138,7 @@ export function useScreenCapture({ recruiterProjectId, userEmail, enabled, onCha
     // Add screen track to peer connection
     stream.getTracks().forEach(track => pc.addTrack(track, stream));
 
-    // Send ICE candidates to recruiter
-    pc.onicecandidate = (event) => {
-      if (event.candidate && wsRef.current?.readyState === WebSocket.OPEN) {
-        wsRef.current.send(JSON.stringify({ type: 'ice', candidate: event.candidate }));
-      }
-    };
+
 
     // ── WebSocket signaling connection ────────────────────────────────────
     const wsUrl = `${WS_BASE}/ws/screen/${recruiterProjectId}/${encodeURIComponent(userEmail)}?role=sender`;

@@ -7,8 +7,8 @@ export const aiService = {
     return response.data;
   },
 
-  sendMessage: async (projectId: string, message: string): Promise<ChatMessage> => {
-    const response = await api.post(`/api/chat/${projectId}/message`, { message });
+  sendMessage: async (projectId: string, message: string, llmOptionId?: string): Promise<ChatMessage> => {
+    const response = await api.post(`/api/chat/${projectId}/message`, { message, llmOptionId });
     return response.data;
   },
 
@@ -17,27 +17,54 @@ export const aiService = {
     message: string,
     onChunk: (chunk: string) => void,
     onDone: () => void,
-    onError: (err: Error) => void
+    onError: (error: Error) => void,
+    llmOptionId?: string
   ): (() => void) => {
-    const url = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/chat/${projectId}/stream?message=${encodeURIComponent(message)}`;
+    const url = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/chat/${projectId}/stream?message=${encodeURIComponent(message)}${llmOptionId ? `&llmOptionId=${encodeURIComponent(llmOptionId)}` : ''}`;
     const token = localStorage.getItem('mutex_token');
-    const eventSource = new EventSource(token ? `${url}&token=${token}` : url);
+    const abortController = new AbortController();
 
-    eventSource.onmessage = (event) => {
-      if (event.data === '[DONE]') {
-        onDone();
-        eventSource.close();
-      } else {
-        onChunk(event.data);
+    fetch(url, {
+      method: 'GET',
+      headers: {
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+      },
+      signal: abortController.signal
+    }).then(async response => {
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      if (!reader) return;
+      
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          onDone();
+          break;
+        }
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        
+        for (const line of lines) {
+          if (line.startsWith('data: ')) {
+            const data = line.slice(6);
+            if (data === '[DONE]') {
+              onDone();
+              return;
+            } else {
+              onChunk(data);
+            }
+          }
+        }
       }
-    };
+    }).catch(err => {
+      if (err.name !== 'AbortError') {
+        onError(err);
+      }
+    });
 
-    eventSource.onerror = () => {
-      onError(new Error('SSE connection error'));
-      eventSource.close();
-    };
-
-    return () => eventSource.close();
+    return () => abortController.abort();
   },
 
   saveLLMSettings: async (projectId: string, settings: UserLLMSettings): Promise<void> => {
@@ -53,3 +80,4 @@ export const aiService = {
     }
   },
 };
+

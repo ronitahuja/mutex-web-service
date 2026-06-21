@@ -7,9 +7,10 @@ import 'xterm/css/xterm.css';
 interface TerminalProps {
   projectId: string;
   onReady?: () => void;
+  onPreviewOpen?: (port: number) => void;
 }
 
-export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady }) => {
+export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady, onPreviewOpen }) => {
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -48,7 +49,27 @@ export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady }) => {
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    term.loadAddon(new WebLinksAddon());
+    
+    // Default link handler for http/https URLs
+    term.loadAddon(new WebLinksAddon((event, uri) => {
+      // Intercept localhost/127.0.0.1
+      const match = uri.match(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/);
+      if (match && onPreviewOpen) {
+        event.preventDefault();
+        onPreviewOpen(parseInt(match[2], 10));
+      } else {
+        window.open(uri, '_blank');
+      }
+    }));
+
+    // Register a custom regex matcher just in case WebLinksAddon misses some weird formats
+    term.registerLinkMatcher(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/, (event, uri) => {
+      const match = uri.match(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/);
+      if (match && onPreviewOpen) {
+        event.preventDefault();
+        onPreviewOpen(parseInt(match[2], 10));
+      }
+    });
 
     term.open(terminalRef.current);
     try {

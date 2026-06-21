@@ -2,6 +2,10 @@ import api from './api';
 import type { Project, ProjectAccess, UserLLMSettings } from '../types';
 
 export const recruiterService = {
+  fetchLlmModels: async (provider: string, apiKey: string, endpoint?: string): Promise<{id: string, maxTokens: number}[]> => {
+    const response = await api.post('/api/recruiter/llm/models/fetch', { provider, apiKey, endpoint });
+    return response.data?.data ?? response.data;
+  },
   getMyProjects: async (): Promise<Project[]> => {
     const response = await api.get('/api/recruiter/projects');
     return response.data?.data ?? response.data;
@@ -51,6 +55,16 @@ export const recruiterService = {
     });
     return response.data?.data?.key || response.data?.key;
   },
+  uploadSkillZip: async (projectId: string, zipFile: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append('file', zipFile);
+    const response = await api.post(`/api/recruiter/projects/${projectId}/skills/upload`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return response.data?.data?.key || response.data?.key;
+  },
+
+
 
   updateProject: async (projectId: string, data: Partial<Project>): Promise<Project> => {
     const response = await api.put(`/api/recruiter/projects/${projectId}`, data);
@@ -108,7 +122,7 @@ export const recruiterService = {
 
   getCandidateLLMSettings: async (projectId: string, email: string): Promise<UserLLMSettings | null> => {
     try {
-      const response = await api.get(`/api/recruiter/projects/${projectId}/candidates/${encodeURIComponent(email)}/llm-settings`);
+      const response = await api.get(`/api/recruiter/projects/${projectId}/settings/llm/${encodeURIComponent(email)}`);
       return response.data?.data ?? response.data;
     } catch {
       return null;
@@ -116,7 +130,7 @@ export const recruiterService = {
   },
 
   saveCandidateLLMSettings: async (projectId: string, email: string, settings: UserLLMSettings): Promise<void> => {
-    await api.put(`/api/recruiter/projects/${projectId}/candidates/${encodeURIComponent(email)}/llm-settings`, settings);
+    await api.put(`/api/recruiter/projects/${projectId}/settings/llm/${encodeURIComponent(email)}`, settings);
   },
 
   getShareLink: async (projectId: string): Promise<string> => {
@@ -136,4 +150,6 @@ export const recruiterService = {
     await api.delete(`/api/recruiter/projects/${projectId}/files?path=${encodeURIComponent(path)}`);
   },
 };
+
+
 

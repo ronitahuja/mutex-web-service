@@ -17,6 +17,36 @@ Displays available project templates and the user's ongoing challenge attempts. 
 - **Request:** None
 - **Response:** `ProjectSession[]`
 
+- **Sequence:** 5 (Upload WebRTC Recording URL)
+- **Call:** `POST /api/recruiter/recordings/upload-url`
+- **Request:** 
+  ```json
+  {
+    "projectId": "string",
+    "candidateEmail": "string"
+  }
+  ```
+- **Response:** `string` (Presigned URL)
+
+- **Sequence:** 6 (Mark Recording Complete)
+- **Call:** `POST /api/recruiter/recordings/complete`
+- **Request:** 
+  ```json
+  {
+    "projectId": "string",
+    "candidateEmail": "string",
+    "videoUrl": "string"
+  }
+  ```
+- **Response:** `void`
+
+### Web Preview (Iframe Proxy)
+
+- **Sequence:** 1 (Fetch Web Preview)
+- **Call:** `GET /api/preview/{sessionId}/{port}/**`
+- **Request:** `iframe` src request
+- **Response:** Proxied HTML/CSS/JS content with `X-Frame-Options` stripped to allow embedding.
+
 - **Sequence:** 3 (Start from Template)
 - **Call:** `POST /api/practice/projects`
 - **Request:** 
@@ -102,7 +132,7 @@ The main workspace IDE containing the file explorer, Monaco code editor, termina
 
 - **Sequence:** 2 (Send Message / Stream)
 - **Call:** `SSE (Server-Sent Events) GET /api/chat/{projectId}/stream`
-- **Request:** Query Parameters: `message={string}&token={jwt}`
+- **Request:** Query Parameters: `message={string}`. Authorization token is sent via standard HTTP `Authorization: Bearer {jwt}` header using custom fetch stream parsing (since native EventSource does not support headers).
 - **Response:** Stream of text chunks ending with `[DONE]`
 
 ### Terminal WebSocket (Within EditorPage)
@@ -129,3 +159,10 @@ The main workspace IDE containing the file explorer, Monaco code editor, termina
   }
   ```
 - **Response:** `InterviewChat`
+
+### Chat with Custom LLM Selection
+*   **Page**: AiChat.tsx
+*   **Sequence**: 3
+*   **Call**: POST /api/chat/{projectId}/message
+*   **Request**: message and selected llmOptionId.
+*   **Response**: ChatMessage stream representing the AI's response using the custom LLM defined by the recruiter.

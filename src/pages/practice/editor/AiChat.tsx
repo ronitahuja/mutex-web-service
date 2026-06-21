@@ -1,14 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Bot, Plus, RotateCcw, X } from 'lucide-react';
 import { aiService } from '../../../services/aiService';
-import type { ChatMessage } from '../../../types';
+import type { ChatMessage, LlmOptionPublic } from '../../../types';
 
 interface AiChatProps {
   projectId: string;
+  llmOptions?: LlmOptionPublic[];
   onClose?: () => void;
 }
 
-export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
+export const AiChat: React.FC<AiChatProps> = ({ projectId, llmOptions, onClose }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: 'assistant',
@@ -19,6 +20,13 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [sessionCount, setSessionCount] = useState(1);
+  const [selectedLlmId, setSelectedLlmId] = useState<string>('');
+
+  useEffect(() => {
+    if (llmOptions && llmOptions.length > 0 && !selectedLlmId) {
+      setSelectedLlmId(llmOptions[0].id);
+    }
+  }, [llmOptions]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
@@ -40,7 +48,7 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
     setLoading(true);
 
     try {
-      const aiMessage = await aiService.sendMessage(projectId, userMessage.content);
+      const aiMessage = await aiService.sendMessage(projectId, userMessage.content, selectedLlmId);
       setMessages((prev) => [...prev, aiMessage]);
     } catch {
       setMessages((prev) => [
@@ -82,6 +90,17 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
           <span className="copilot-dot" />
           <span className="copilot-title">AI Assistant</span>
           <span className="copilot-session-badge">#{sessionCount}</span>
+            {llmOptions && llmOptions.length > 0 && (
+              <select 
+                style={{ marginLeft: '10px', fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: '#374151', color: '#fff', border: '1px solid #4b5563' }} 
+                value={selectedLlmId} 
+                onChange={e => setSelectedLlmId(e.target.value)}
+              >
+                {llmOptions.map(opt => (
+                  <option key={opt.id} value={opt.id}>{opt.provider} ({opt.model})</option>
+                ))}
+              </select>
+            )}
         </div>
         <div className="copilot-header-actions">
           <button className="copilot-icon-btn" title="New session" onClick={handleNewSession}>
@@ -156,3 +175,6 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
     </div>
   );
 };
+
+
+
