@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { tenantAdminService, Recruiter, TenantAdminProfile } from '../../services/tenantAdminService';
+import { tenantAdminService, type Recruiter, type TenantAdminProfile } from '../../services/tenantAdminService';
 import { useAuthStore } from '../../store/authStore';
 import { Building2, Mail, Plus, Trash2, User, UserCheck, X, LogOut } from 'lucide-react';
 import toast from 'react-hot-toast';

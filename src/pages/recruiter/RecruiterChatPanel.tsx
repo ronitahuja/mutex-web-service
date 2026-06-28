@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MessageCircle, X, Send, Check, XCircle } from 'lucide-react';
+import { X, Send, Check, XCircle } from 'lucide-react';
 import { interviewChatService } from '../../services/chatService';
 import type { InterviewChat } from '../../services/chatService';
-import { useAuthStore } from '../../store/authStore';
 import axios from 'axios';
 import '../../components/chat/CandidateChat.css';
 
@@ -58,7 +57,7 @@ const RecruiterChatPanel: React.FC<RecruiterChatPanelProps> = ({ projectId, cand
     }
   };
 
-  const handleApproval = async (msgIndex: number, command: string, sessionId: string, approved: boolean) => {
+  const handleApproval = async (msgIndex: number, _command: string, sessionId: string, approved: boolean) => {
     try {
       await axios.post(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/terminal/${sessionId}/approve-command?approved=${approved}`);
       

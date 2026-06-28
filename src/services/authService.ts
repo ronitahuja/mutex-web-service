@@ -19,6 +19,11 @@ export const authService = {
     return unwrap<LoginResponse>(response.data);
   },
 
+  loginTenantAdmin: async (email: string, password: string): Promise<LoginResponse> => {
+    const response = await api.post('/api/auth/login/tenant-admin', { email, password });
+    return unwrap<LoginResponse>(response.data);
+  },
+
   signupPractice: async (data: {
     name: string;
     email: string;

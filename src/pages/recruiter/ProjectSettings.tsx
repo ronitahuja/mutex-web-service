@@ -7,7 +7,6 @@ import type { Project } from '../../types';
 import { LlmConfigModal } from '../../components/LlmConfigModal';
 
 import {
-import {
   ArrowLeft, Plus, Trash2, Edit2, X,
   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
   File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle, Bot, MessageCircle
@@ -283,8 +282,6 @@ export default function ProjectSettings() {
   const [selectedVideoUrl, setSelectedVideoUrl] = useState<string | null>(null);
   const [loadingRecordings, setLoadingRecordings] = useState(false);
   const [activeChatCandidate, setActiveChatCandidate] = useState<string | null>(null);
-  const [approvalRequests, setApprovalRequests] = useState<any[]>([]);
-
   const [editingTC, setEditingTC]   = useState<TC | null>(null);
   const [showDrawer, setShowDrawer] = useState(false);
   const [savingTC, setSavingTC]     = useState(false);
@@ -320,7 +317,6 @@ export default function ProjectSettings() {
         const data = JSON.parse(e.data);
         if (data.type === 'COMMAND_APPROVAL') {
           toast(`Candidate wants to run: ${data.command}`, { icon: '⚠️' });
-          setApprovalRequests(prev => [...prev, data]);
         }
       } catch (err) {}
     };
@@ -1346,6 +1342,14 @@ export default function ProjectSettings() {
         projectId={form.id || ''} 
         candidateEmail={viewingCandidate || ''} 
       />
+
+      {activeChatCandidate && (
+        <RecruiterChatPanel
+          projectId={form.id || ''}
+          candidateEmail={activeChatCandidate}
+          onClose={() => setActiveChatCandidate(null)}
+        />
+      )}
     </div>
   );
 }

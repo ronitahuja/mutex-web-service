@@ -62,15 +62,6 @@ export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady, onPrevie
       }
     }));
 
-    // Register a custom regex matcher just in case WebLinksAddon misses some weird formats
-    term.registerLinkMatcher(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/, (event, uri) => {
-      const match = uri.match(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/);
-      if (match && onPreviewOpen) {
-        event.preventDefault();
-        onPreviewOpen(parseInt(match[2], 10));
-      }
-    });
-
     term.open(terminalRef.current);
     try {
       fitAddon.fit();

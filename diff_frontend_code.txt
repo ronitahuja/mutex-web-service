@@ -1,0 +1,2147 @@
+﻿commit 4fc6aaa33ac48ca7b7e49000f517085ae7bc44d2
+Author: ronitahuja <ahujaronit321@gmail.com>
+Date:   Mon Jun 22 02:10:34 2026 +0530
+
+    tnenat admin, default model, ai settings
+
+diff --git a/src/App.tsx b/src/App.tsx
+index b80b05e..34b926e 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -4,13 +4,14 @@ import { Toaster } from 'react-hot-toast';
+ import { LandingPage } from './pages/auth/LandingPage';
+ import { Login } from './pages/auth/Login';
+ import { SignupPractice } from './pages/auth/SignupPractice';
+-import { SignupRecruiter } from './pages/auth/SignupRecruiter';
+ import { PracticeDashboard } from './pages/practice/Dashboard';
+ import { EditorPage } from './pages/practice/editor/EditorPage';
+ import InterviewEntry from './pages/practice/InterviewEntry';
+ import RecruiterDashboard from './pages/recruiter/Dashboard';
+ 
+ import ProjectSettings from './pages/recruiter/ProjectSettings';
++import TenantAdminDashboard from './pages/tenant-admin/TenantAdminDashboard';
++import TenantAdminOnboarding from './pages/tenant-admin/TenantAdminOnboarding';
+ import AdminDashboard from './pages/admin/AdminDashboard';
+ import TemplateEditor from './pages/admin/TemplateEditor';
+ import AdminLogin from './pages/admin/AdminLogin';
+@@ -36,7 +37,6 @@ function App() {
+             <Route path="/" element={<LandingPage />} />
+             <Route path="/login" element={<Login />} />
+             <Route path="/signup/practice" element={<SignupPractice />} />
+-            <Route path="/signup/recruiter" element={<SignupRecruiter />} />
+             
+             <Route path="/practice" element={<PracticeDashboard />} />
+             <Route path="/practice/project/:id" element={<EditorPage />} />
+@@ -46,6 +46,9 @@ function App() {
+ 
+             <Route path="/recruiter/projects/:id/settings" element={<ProjectSettings />} />
+ 
++            <Route path="/tenant-admin" element={<TenantAdminDashboard />} />
++            <Route path="/tenant-admin/onboard" element={<TenantAdminOnboarding />} />
++
+             <Route path="/admin/login" element={<AdminLogin />} />
+             <Route path="/admin" element={<AdminProtectedRoute><AdminDashboard /></AdminProtectedRoute>} />
+             <Route path="/admin/templates/:id" element={<AdminProtectedRoute><TemplateEditor /></AdminProtectedRoute>} />
+diff --git a/src/components/LlmConfigModal.tsx b/src/components/LlmConfigModal.tsx
+index b1cf861..a191c92 100644
+--- a/src/components/LlmConfigModal.tsx
++++ b/src/components/LlmConfigModal.tsx
+@@ -1,8 +1,9 @@
+-import React, { useState } from 'react';
++import React, { useState, useEffect } from 'react';
+ import { Modal } from './ui/Modal';
+ import { Button } from './ui/Button';
+ import { Input } from './ui/Input';
+ import toast from 'react-hot-toast';
++import { recruiterService } from '../services/recruiterService';
+ 
+ interface LlmConfigModalProps {
+   isOpen: boolean;
+@@ -17,36 +18,32 @@ export interface LLMConfig {
+   credentials: Record<string, string>;
+   capabilities: string[];
+   maxTokens: number;
+-  screenRecordingEnabled: boolean;
++}
++
++interface ModelOption {
++  id: string;
++  maxTokens: number;
+ }
+ 
+ const PROVIDERS = [
+   {
+     id: 'openai',
+     name: 'OpenAI',
+-    emoji: '≡ƒƒó',
+-    models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo', 'gpt-3.5-turbo'],
+     fields: [{ key: 'apiKey', label: 'API Key', type: 'password' as const, placeholder: 'sk-...' }],
+   },
+   {
+     id: 'anthropic',
+     name: 'Anthropic',
+-    emoji: '≡ƒƒá',
+-    models: ['claude-3-5-sonnet-20241022', 'claude-3-haiku-20240307'],
+     fields: [{ key: 'apiKey', label: 'API Key', type: 'password' as const, placeholder: 'sk-ant-...' }],
+   },
+   {
+     id: 'google',
+     name: 'Google Gemini',
+-    emoji: '≡ƒö╡',
+-    models: ['gemini-2.0-flash', 'gemini-1.5-pro'],
+     fields: [{ key: 'apiKey', label: 'API Key', type: 'password' as const, placeholder: 'AIza...' }],
+   },
+   {
+     id: 'custom',
+     name: 'Custom',
+-    emoji: 'ΓÜÖ∩╕Å',
+-    models: [],
+     fields: [
+       { key: 'endpoint', label: 'Endpoint URL', type: 'text' as const, placeholder: 'https://...' },
+       { key: 'apiKey', label: 'API Key', type: 'password' as const, placeholder: 'API key...' },
+@@ -75,21 +72,76 @@ export const LlmConfigModal: React.FC<LlmConfigModalProps> = ({
+   const [capabilities, setCapabilities] = useState<string[]>(
+     initialConfig?.capabilities || ['text']
+   );
++  
++  const selectedProvider = PROVIDERS.find((p) => p.id === provider)!;
++  const [availableModels, setAvailableModels] = useState<ModelOption[]>([]);
++  
++  // Default max tokens slider values
+   const [maxTokens, setMaxTokens] = useState(initialConfig?.maxTokens || 4096);
+-  const [screenRecording, setScreenRecording] = useState(
+-    initialConfig?.screenRecordingEnabled || false
+-  );
++  const [sliderMax, setSliderMax] = useState(131072); // High default
++
+   const [loading, setLoading] = useState(false);
+   const [testLoading, setTestLoading] = useState(false);
++  const [fetchingModels, setFetchingModels] = useState(false);
++  
++  // Auto-fetch models when apiKey changes (debounced)
++  useEffect(() => {
++    if (provider === 'custom') {
++      setAvailableModels([]);
++      return;
++    }
++    
++    const apiKey = credentials['apiKey'];
++    const endpoint = credentials['endpoint'];
++    
++    if (!apiKey) {
++      setAvailableModels([]);
++      return;
++    }
+ 
+-  const selectedProvider = PROVIDERS.find((p) => p.id === provider)!;
++    const timer = setTimeout(async () => {
++      setFetchingModels(true);
++      try {
++        const fetchedModels = await recruiterService.fetchLlmModels(provider, apiKey, endpoint);
++        if (fetchedModels && fetchedModels.length > 0) {
++          setAvailableModels(fetchedModels);
++          // If current model is not in fetched models, clear it
++          if (!fetchedModels.find(m => m.id === model)) {
++            setModel('');
++          }
++        } else {
++          setAvailableModels([]);
++        }
++      } catch (err: any) {
++        // Soft fail without toast to avoid annoying the user while typing
++        setAvailableModels([]);
++      } finally {
++        setFetchingModels(false);
++      }
++    }, 800); // 800ms debounce
++
++    return () => clearTimeout(timer);
++  }, [credentials, provider]);
+ 
+   const handleProviderChange = (id: string) => {
+     setProvider(id);
+-    setModel('');
+     setCredentials({});
++    setAvailableModels([]);
++    setModel('');
+   };
+ 
++  // When model changes, update the slider max and currently selected maxTokens to be within range
++  useEffect(() => {
++    if (provider === 'custom') return;
++    const selectedModel = availableModels.find(m => m.id === model);
++    if (selectedModel) {
++      setSliderMax(selectedModel.maxTokens);
++      if (maxTokens > selectedModel.maxTokens) {
++        setMaxTokens(selectedModel.maxTokens);
++      }
++    }
++  }, [model, availableModels, provider]);
++
+   const handleSave = async () => {
+     const finalModel = provider === 'custom' ? customModel : model;
+     if (!finalModel) {
+@@ -104,10 +156,7 @@ export const LlmConfigModal: React.FC<LlmConfigModalProps> = ({
+         credentials,
+         capabilities,
+         maxTokens,
+-        screenRecordingEnabled: screenRecording,
+       });
+-      toast.success('LLM settings saved');
+-      onClose();
+     } catch {
+       toast.error('Failed to save settings');
+     } finally {
+@@ -125,72 +174,87 @@ export const LlmConfigModal: React.FC<LlmConfigModalProps> = ({
+ 
+   return (
+     <Modal isOpen={isOpen} onClose={onClose} title="LLM Configuration" size="md">
+-      <div className="llm-config">
+-        <div className="llm-section">
+-          <label className="llm-label">Provider</label>
+-          <div className="llm-provider-grid">
+-            {PROVIDERS.map((p) => (
+-              <button
+-                key={p.id}
+-                className={`llm-provider-btn ${provider === p.id ? 'llm-provider-active' : ''}`}
+-                onClick={() => handleProviderChange(p.id)}
+-                id={`llm-provider-${p.id}`}
+-              >
+-                <span>{p.emoji}</span>
+-                <span>{p.name}</span>
+-              </button>
+-            ))}
++      <div className="flex flex-col gap-6 p-1 text-sm text-gray-700">
++        
++        {/* Provider */}
++        <div className="flex flex-col gap-2">
++          <label className="font-semibold text-gray-900">Provider</label>
++          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
++            {PROVIDERS.map((p) => {
++              const isActive = provider === p.id;
++              return (
++                <button
++                  key={p.id}
++                  type="button"
++                  onClick={() => handleProviderChange(p.id)}
++                  className={`relative flex items-center justify-center p-2 text-xs font-medium border rounded-md transition-all duration-200 ${
++                    isActive 
++                      ? 'border-orange-500 bg-orange-50 text-orange-700 shadow-sm' 
++                      : 'border-gray-200 bg-white text-gray-600 hover:border-gray-300 hover:bg-gray-50'
++                  }`}
++                >
++                  {p.name}
++                </button>
++              );
++            })}
+           </div>
+         </div>
+ 
+-        <div className="llm-section">
+-          <label className="llm-label">Model</label>
++        {/* Credentials */}
++        <div className="flex flex-col gap-3">
++          <label className="font-semibold text-gray-900">Credentials</label>
++          {selectedProvider.fields.map((field) => (
++            <Input
++              key={field.key}
++              label={field.label}
++              type={field.type}
++              placeholder={field.placeholder}
++              value={credentials[field.key] || ''}
++              onChange={(e) => setCredentials((prev) => ({ ...prev, [field.key]: e.target.value }))}
++            />
++          ))}
++        </div>
++
++        {/* Model */}
++        <div className="flex flex-col gap-2">
++          <div className="flex justify-between items-end">
++            <label className="font-semibold text-gray-900">Model</label>
++            {fetchingModels && (
++              <span className="text-xs text-gray-500 italic">Fetching models...</span>
++            )}
++          </div>
+           {provider === 'custom' ? (
+             <Input
+               placeholder="Enter model name..."
+               value={customModel}
+               onChange={(e) => setCustomModel(e.target.value)}
+-              id="llm-custom-model"
+             />
+           ) : (
+             <select
+-              className="llm-select"
++              className="w-full px-3 py-2 bg-white border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-1 focus:ring-orange-500 focus:border-orange-500"
+               value={model}
+               onChange={(e) => setModel(e.target.value)}
+-              id="llm-model-select"
++              disabled={availableModels.length === 0}
+             >
+-              <option value="">Select a model...</option>
+-              {selectedProvider.models.map((m) => (
+-                <option key={m} value={m}>{m}</option>
++              <option value="" disabled>
++                {credentials['apiKey'] ? 'Select a model...' : 'Enter API Key first...'}
++              </option>
++              {availableModels.map((m) => (
++                <option key={m.id} value={m.id}>{m.id}</option>
+               ))}
+             </select>
+           )}
+         </div>
+ 
+-        <div className="llm-section">
+-          <label className="llm-label">Credentials</label>
+-          {selectedProvider.fields.map((field) => (
+-            <Input
+-              key={field.key}
+-              label={field.label}
+-              type={field.type}
+-              placeholder={field.placeholder}
+-              value={credentials[field.key] || ''}
+-              onChange={(e) => setCredentials((prev) => ({ ...prev, [field.key]: e.target.value }))}
+-              className="llm-credential-input"
+-              id={`llm-credential-${field.key}`}
+-            />
+-          ))}
+-        </div>
+-
+-        <div className="llm-section">
+-          <label className="llm-label">Capabilities</label>
+-          <div className="llm-capabilities">
++        {/* Capabilities */}
++        <div className="flex flex-col gap-2">
++          <label className="font-semibold text-gray-900">Capabilities</label>
++          <div className="flex flex-wrap gap-3">
+             {CAPABILITY_OPTIONS.map((cap) => (
+-              <label key={cap.id} className="llm-capability-item" htmlFor={`llm-cap-${cap.id}`}>
++              <label key={cap.id} className="flex items-center gap-2 cursor-pointer select-none">
+                 <input
+                   type="checkbox"
+-                  id={`llm-cap-${cap.id}`}
++                  className="w-4 h-4 text-orange-500 bg-gray-100 border-gray-300 rounded focus:ring-orange-500"
+                   checked={capabilities.includes(cap.id)}
+                   onChange={(e) => {
+                     if (e.target.checked) {
+@@ -200,53 +264,45 @@ export const LlmConfigModal: React.FC<LlmConfigModalProps> = ({
+                     }
+                   }}
+                 />
+-                {cap.label}
++                <span className="text-gray-700">{cap.label}</span>
+               </label>
+             ))}
+           </div>
+         </div>
+ 
+-        <div className="llm-section">
+-          <label className="llm-label">
+-            Max Tokens: <strong>{maxTokens.toLocaleString()}</strong>
+-          </label>
+-          <input
+-            type="range"
+-            min={512}
+-            max={32768}
+-            step={512}
+-            value={maxTokens}
+-            onChange={(e) => setMaxTokens(Number(e.target.value))}
+-            className="llm-slider"
+-            id="llm-max-tokens"
+-          />
+-          <div className="llm-slider-labels">
+-            <span>512</span>
+-            <span>32,768</span>
++        {/* Max Tokens */}
++        <div className="flex flex-col pt-2">
++          <div className="flex-1 flex flex-col gap-2">
++            <label className="flex justify-between font-semibold text-gray-900">
++              <span>Max Tokens</span>
++              <span className="text-orange-600">{maxTokens.toLocaleString()}</span>
++            </label>
++            <input
++              type="range"
++              min={256}
++              max={sliderMax}
++              step={256}
++              value={maxTokens}
++              onChange={(e) => setMaxTokens(Number(e.target.value))}
++              className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-orange-500"
++            />
++            <div className="flex justify-between text-xs text-gray-400 mt-1">
++              <span>256</span>
++              <span>{Math.round(sliderMax / 1000)}k</span>
++            </div>
+           </div>
+         </div>
+ 
+-        <div className="llm-section llm-toggle-row">
+-          <label className="llm-label" htmlFor="llm-screen-recording">Screen Recording</label>
+-          <button
+-            id="llm-screen-recording"
+-            className={`toggle ${screenRecording ? 'toggle-on' : ''}`}
+-            onClick={() => setScreenRecording(!screenRecording)}
+-            role="switch"
+-            aria-checked={screenRecording}
+-          >
+-            <span className="toggle-thumb" />
+-          </button>
+-        </div>
+-
+-        <div className="llm-actions">
+-          <Button variant="ghost" onClick={handleTestConnection} loading={testLoading} id="llm-test-connection">
++        {/* Actions */}
++        <div className="flex items-center justify-end gap-3 mt-4 pt-4 border-t border-gray-100">
++          <Button variant="ghost" onClick={handleTestConnection} loading={testLoading} disabled={loading}>
+             Test Connection
+           </Button>
+-          <Button variant="primary" onClick={handleSave} loading={loading} id="llm-save-button">
++          <Button variant="primary" onClick={handleSave} loading={loading} disabled={testLoading}>
+             Save Settings
+           </Button>
+         </div>
++        
+       </div>
+     </Modal>
+   );
+diff --git a/src/hooks/useScreenCapture.ts b/src/hooks/useScreenCapture.ts
+index b051414..86b80b1 100644
+--- a/src/hooks/useScreenCapture.ts
++++ b/src/hooks/useScreenCapture.ts
+@@ -138,12 +138,7 @@ export function useScreenCapture({ recruiterProjectId, userEmail, enabled, onCha
+     // Add screen track to peer connection
+     stream.getTracks().forEach(track => pc.addTrack(track, stream));
+ 
+-    // Send ICE candidates to recruiter
+-    pc.onicecandidate = (event) => {
+-      if (event.candidate && wsRef.current?.readyState === WebSocket.OPEN) {
+-        wsRef.current.send(JSON.stringify({ type: 'ice', candidate: event.candidate }));
+-      }
+-    };
++
+ 
+     // ΓöÇΓöÇ WebSocket signaling connection ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+     const wsUrl = `${WS_BASE}/ws/screen/${recruiterProjectId}/${encodeURIComponent(userEmail)}?role=sender`;
+diff --git a/src/pages/admin/AdminDashboard.tsx b/src/pages/admin/AdminDashboard.tsx
+index 503fd4d..16a4a0f 100644
+--- a/src/pages/admin/AdminDashboard.tsx
++++ b/src/pages/admin/AdminDashboard.tsx
+@@ -1,17 +1,17 @@
+ import React, { useEffect, useState } from 'react';
+ import { useNavigate } from 'react-router-dom';
+ import { adminService } from '../../services/adminService';
+-import type { AdminRecruiter } from '../../services/adminService';
++import type { AdminRecruiter, AdminTenant } from '../../services/adminService';
+ import type { Project } from '../../types';
+ import { useAdminStore } from '../../store/adminAuthStore';
+ import {
+   Code2, Plus, Edit2, Trash2, Eye, EyeOff,
+   FlaskConical, Clock, Tag, Layers, Zap, LogOut,
+-  UserCheck, ShieldCheck, Building2, X, Mail, Lock, User, Globe, AlertTriangle
++  UserCheck, ShieldCheck, Building2, X, Mail, Lock, User, Globe, AlertTriangle, Users
+ } from 'lucide-react';
+ import toast from 'react-hot-toast';
+ 
+-type Tab = 'challenges' | 'admins' | 'recruiters';
++type Tab = 'challenges' | 'admins' | 'recruiters' | 'tenantAdmins';
+ 
+ const DIFF_COLOR: Record<string, string> = {
+   EASY: 'ad-diff--easy', MEDIUM: 'ad-diff--medium', HARD: 'ad-diff--hard',
+@@ -44,11 +44,19 @@ export default function AdminDashboard() {
+   const [recForm, setRecForm] = useState({ name: '', companyEmail: '', password: '', companyName: '', companyWebsite: '' });
+   const [savingRec, setSavingRec] = useState(false);
+ 
++  // ΓöÇΓöÇ Tenant Admins state ΓöÇΓöÇ
++  const [tenantAdmins, setTenantAdmins] = useState<AdminTenant[]>([]);
++  const [loadingTA, setLoadingTA] = useState(false);
++  const [showAddTenantAdmin, setShowAddTenantAdmin] = useState(false);
++  const [taForm, setTaForm] = useState({ email: '', phone: '', companyName: '', logo: null as File | null });
++  const [savingTA, setSavingTA] = useState(false);
++
+   useEffect(() => { loadprojects(); }, []);
+ 
+   useEffect(() => {
+     if (activeTab === 'admins' && admins.length === 0)     loadAdmins();
+     if (activeTab === 'recruiters' && recruiters.length === 0) loadRecruiters();
++    if (activeTab === 'tenantAdmins' && tenantAdmins.length === 0) loadTenantAdmins();
+   }, [activeTab]);
+ 
+   // ΓöÇΓöÇ loaders ΓöÇΓöÇ
+@@ -73,6 +81,13 @@ export default function AdminDashboard() {
+     finally { setLoadingR(false); }
+   };
+ 
++  const loadTenantAdmins = async () => {
++    setLoadingTA(true);
++    try { setTenantAdmins(await adminService.listTenantAdmins()); }
++    catch { toast.error('Failed to load tenant admins'); }
++    finally { setLoadingTA(false); }
++  };
++
+   // ΓöÇΓöÇ challenge actions ΓöÇΓöÇ
+   const handleToggle = async (id: string) => {
+     try {
+@@ -150,9 +165,33 @@ export default function AdminDashboard() {
+     } catch { toast.error('Failed'); }
+   };
+ 
++  // ΓöÇΓöÇ tenant admin actions ΓöÇΓöÇ
++  const handleAddTenantAdmin = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (!taForm.email || !taForm.phone || !taForm.companyName || !taForm.logo) {
++      toast.error('Fill all required fields including logo'); return;
++    }
++    setSavingTA(true);
++    try {
++      await adminService.createTenantAdmin({
++        email: taForm.email,
++        phone: taForm.phone,
++        companyName: taForm.companyName,
++        logo: taForm.logo,
++      });
++      toast.success('Tenant Admin created');
++      setTaForm({ email: '', phone: '', companyName: '', logo: null });
++      setShowAddTenantAdmin(false);
++      loadTenantAdmins();
++    } catch (err: any) {
++      toast.error(err?.response?.data?.message || 'Failed to create tenant admin');
++    } finally { setSavingTA(false); }
++  };
++
+   const TABS = [
+     { id: 'challenges' as Tab, label: 'Challenges', icon: <Code2 size={15} />, count: projects.length },
+     { id: 'admins'     as Tab, label: 'Admins',      icon: <ShieldCheck size={15} />, count: admins.length },
++    { id: 'tenantAdmins' as Tab, label: 'Tenant Admins', icon: <Users size={15} />, count: tenantAdmins.length },
+     { id: 'recruiters' as Tab, label: 'Recruiters',  icon: <Building2 size={15} />,  count: recruiters.length },
+   ];
+ 
+@@ -191,6 +230,11 @@ export default function AdminDashboard() {
+                 <Plus size={15} /> Add Recruiter
+               </button>
+             )}
++            {activeTab === 'tenantAdmins' && (
++              <button className="ad-create-btn" onClick={() => setShowAddTenantAdmin(true)}>
++                <Plus size={15} /> Add Tenant Admin
++              </button>
++            )}
+             <button className="ad-logout-btn" onClick={() => { adminLogout(); navigate('/admin/login'); }} title="Sign out">
+               <LogOut size={15} />
+             </button>
+@@ -309,6 +353,50 @@ export default function AdminDashboard() {
+           </div>
+         )}
+ 
++        {/* ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ TENANT ADMINS TAB ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ */}
++        {activeTab === 'tenantAdmins' && (
++          <div className="ad-table-wrap">
++            <div className="ad-table-header">
++              <h2 className="ad-table-title">Tenant Admins</h2>
++              <p className="ad-table-sub">Tenant Admins can manage their own recruiters.</p>
++            </div>
++            {loadingTA ? <div className="ad-loading">LoadingΓÇª</div>
++            : tenantAdmins.length === 0 ? (
++              <div className="ad-empty">
++                <Users size={40} className="ad-empty-icon"/>
++                <p className="ad-empty-title">No tenant admins yet</p>
++                <p className="ad-empty-sub">Add tenant admin accounts here.</p>
++                <button className="ad-create-btn" onClick={()=>setShowAddTenantAdmin(true)}><Plus size={15}/>Add First Tenant Admin</button>
++              </div>
++            ) : (
++              <table className="ad-table">
++                <thead><tr><th>Logo</th><th>Company</th><th>Email</th><th>Phone</th><th>Verified</th><th>Joined</th><th/></tr></thead>
++                <tbody>
++                  {tenantAdmins.map(ta => (
++                    <tr key={ta.id} className="ad-row">
++                      <td className="ad-td-text">
++                        <img src={`/api/public/${ta.companyLogoKey}`} alt={ta.companyName} style={{width: 32, height: 32, borderRadius: 4, objectFit: 'cover'}} />
++                      </td>
++                      <td className="ad-td-text" style={{fontWeight:600,color:'#111827'}}>{ta.companyName}</td>
++                      <td className="ad-td-text"><Mail size={13} style={{marginRight:6,verticalAlign:'middle'}}/>{ta.email}</td>
++                      <td className="ad-td-text">{ta.phone}</td>
++                      <td>
++                        <span className={`ad-status-btn ${ta.emailVerified?'ad-status-btn--active':'ad-status-btn--hidden'}`} style={{cursor:'default'}}>
++                          {ta.emailVerified ? <><UserCheck size={11}/>Verified</> : 'Unverified'}
++                        </span>
++                      </td>
++                      <td className="ad-td-text">{ta.createdAt ? new Date(ta.createdAt).toLocaleDateString() : 'ΓÇö'}</td>
++                      <td className="ad-td-actions">
++                         {/* Optional delete action can be added here */}
++                      </td>
++                    </tr>
++                  ))}
++                </tbody>
++              </table>
++            )}
++          </div>
++        )}
++
+         {/* ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ RECRUITERS TAB ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ */}
+         {activeTab === 'recruiters' && (
+           <div className="ad-table-wrap">
+@@ -384,6 +472,43 @@ export default function AdminDashboard() {
+         </div>
+       )}
+ 
++      {/* ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ ADD TENANT ADMIN MODAL ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ */}
++      {showAddTenantAdmin && (
++        <div className="ad-modal-overlay" onClick={()=>setShowAddTenantAdmin(false)}>
++          <div className="ad-modal" onClick={e=>e.stopPropagation()}>
++            <div className="ad-modal-header">
++              <div className="ad-modal-title-row">
++                <Users size={20} className="ad-modal-icon"/>
++                <h3 className="ad-modal-title">Add Tenant Admin</h3>
++              </div>
++              <button className="ad-modal-close" onClick={()=>setShowAddTenantAdmin(false)}><X size={18}/></button>
++            </div>
++            <form onSubmit={handleAddTenantAdmin} className="ad-modal-body">
++              <div className="ad-modal-field">
++                <label className="ad-modal-label"><Mail size={13}/> Email <span className="ps-required">*</span></label>
++                <input className="ad-modal-input" type="email" placeholder="admin@company.com" value={taForm.email} onChange={e=>setTaForm({...taForm,email:e.target.value})}/>
++              </div>
++              <div className="ad-modal-field">
++                <label className="ad-modal-label">Phone <span className="ps-required">*</span></label>
++                <input className="ad-modal-input" placeholder="+1234567890" value={taForm.phone} onChange={e=>setTaForm({...taForm,phone:e.target.value})}/>
++              </div>
++              <div className="ad-modal-field">
++                <label className="ad-modal-label"><Building2 size={13}/> Company Name <span className="ps-required">*</span></label>
++                <input className="ad-modal-input" placeholder="Acme Corp" value={taForm.companyName} onChange={e=>setTaForm({...taForm,companyName:e.target.value})}/>
++              </div>
++              <div className="ad-modal-field">
++                <label className="ad-modal-label">Company Logo <span className="ps-required">*</span></label>
++                <input className="ad-modal-input" type="file" accept="image/*" onChange={e=>setTaForm({...taForm,logo: e.target.files?.[0] || null})}/>
++              </div>
++              <div className="ad-modal-footer">
++                <button type="button" className="ad-modal-cancel" onClick={()=>setShowAddTenantAdmin(false)}>Cancel</button>
++                <button type="submit" className="ad-modal-save" disabled={savingTA}>{savingTA?'CreatingΓÇª':'Create Tenant Admin'}</button>
++              </div>
++            </form>
++          </div>
++        </div>
++      )}
++
+       {/* ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ ADD RECRUITER MODAL ΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉΓòÉ */}
+       {showAddRecruiter && (
+         <div className="ad-modal-overlay" onClick={()=>setShowAddRecruiter(false)}>
+diff --git a/src/pages/auth/Login.tsx b/src/pages/auth/Login.tsx
+index ee5da63..522ac23 100644
+--- a/src/pages/auth/Login.tsx
++++ b/src/pages/auth/Login.tsx
+@@ -16,26 +16,36 @@ export const Login: React.FC = () => {
+   const [showPassword, setShowPassword] = useState(false);
+   const [loading, setLoading] = useState(false);
+ 
+-  const isPractice = role !== 'recruiter';
++  const isPractice = role === 'practice';
++  const isRecruiter = role === 'recruiter';
++  const isTenantAdmin = role === 'tenant-admin';
+ 
+   const handleSubmit = async (e: React.FormEvent) => {
+     e.preventDefault();
+     if (!email || !password) { toast.error('Please fill in all fields'); return; }
+     setLoading(true);
+     try {
+-      const data = isPractice
+-        ? await authService.loginPractice(email, password)
+-        : await authService.loginRecruiter(email, password);
++      let data;
++      if (isPractice) {
++        data = await authService.loginPractice(email, password);
++      } else if (isRecruiter) {
++        data = await authService.loginRecruiter(email, password);
++      } else {
++        data = await authService.loginTenantAdmin(email, password);
++      }
++
+       const user = {
+         id: data.userId,
+         name: data.name,
+         email: data.email,
+-        role: data.role as 'PRACTICE' | 'RECRUITER',
++        role: data.role as 'PRACTICE' | 'RECRUITER' | 'TENANT_ADMIN',
+         emailVerified: data.emailVerified,
+       } as any;
+       setAuth(user, data.token);
+-      toast.success(`Welcome back, ${data.name}!`);
+-      navigate(isPractice ? '/practice' : '/recruiter');
++      toast.success(`Welcome back, ${data.name || 'User'}!`);
++      if (isPractice) navigate('/practice');
++      else if (isRecruiter) navigate('/recruiter');
++      else navigate('/tenant-admin');
+     } catch {
+       toast.error('Invalid email or password');
+     } finally {
+@@ -54,12 +64,14 @@ export const Login: React.FC = () => {
+           </Link>
+           <div className="login-left-headline">
+             <h2 className="login-left-title">
+-              {isPractice ? 'Level up your\ncoding skills' : 'Hire smarter\nwith mutex'}
++              {isPractice ? 'Level up your\ncoding skills' : isRecruiter ? 'Hire smarter\nwith mutex' : 'Manage your\norganization'}
+             </h2>
+             <p className="login-left-sub">
+               {isPractice
+                 ? 'Debug real codebases, get AI guidance, and prove what you can do.'
+-                : 'Create real-world assessments and watch candidates in action.'}
++                : isRecruiter 
++                  ? 'Create real-world assessments and watch candidates in action.'
++                  : 'Manage your recruiters and oversee all operations.'}
+             </p>
+           </div>
+           <div className="login-left-stats">
+@@ -86,16 +98,23 @@ export const Login: React.FC = () => {
+             </Link>
+             <Link
+               to="/login?role=recruiter"
+-              className={`login-role-btn${!isPractice ? ' login-role-btn--active' : ''}`}
++              className={`login-role-btn${isRecruiter ? ' login-role-btn--active' : ''}`}
+               id="login-role-recruiter"
+             >
+               Recruiter
+             </Link>
++            <Link
++              to="/login?role=tenant-admin"
++              className={`login-role-btn${isTenantAdmin ? ' login-role-btn--active' : ''}`}
++              id="login-role-tenant-admin"
++            >
++              Admin
++            </Link>
+           </div>
+ 
+           <h1 className="login-title">Welcome back</h1>
+           <p className="login-subtitle">
+-            {isPractice ? 'Sign in to your practice account' : 'Sign in to your recruiter account'}
++            {isPractice ? 'Sign in to your practice account' : isRecruiter ? 'Sign in to your recruiter account' : 'Sign in to your admin account'}
+           </p>
+ 
+           <form onSubmit={handleSubmit} noValidate className="login-form">
+@@ -150,19 +169,21 @@ export const Login: React.FC = () => {
+             >
+               {loading
+                 ? <span className="lf-spinner" />
+-                : `Sign In as ${isPractice ? 'Practitioner' : 'Recruiter'}`}
++                : `Sign In as ${isPractice ? 'Practitioner' : isRecruiter ? 'Recruiter' : 'Admin'}`}
+             </button>
+           </form>
+ 
+-          <p className="login-switch">
+-            Don't have an account?{' '}
+-            <Link
+-              to={isPractice ? '/signup/practice' : '/signup/recruiter'}
+-              className="login-switch-link"
+-            >
+-              Sign up
+-            </Link>
+-          </p>
++          {!isTenantAdmin && (
++            <p className="login-switch">
++              Don't have an account?{' '}
++              <Link
++                to={isPractice ? '/signup/practice' : '/login?role=recruiter'}
++                className="login-switch-link"
++              >
++                {isPractice ? 'Sign up' : 'Contact your admin'}
++              </Link>
++            </p>
++          )}
+         </div>
+       </div>
+     </div>
+diff --git a/src/pages/auth/SignupRecruiter.tsx b/src/pages/auth/SignupRecruiter.tsx
+deleted file mode 100644
+index e4169f2..0000000
+--- a/src/pages/auth/SignupRecruiter.tsx
++++ /dev/null
+@@ -1,201 +0,0 @@
+-import React, { useState } from 'react';
+-import { Link, useNavigate } from 'react-router-dom';
+-import { Code2, Eye, EyeOff } from 'lucide-react';
+-import { Button } from '../../components/ui/Button';
+-import { Input } from '../../components/ui/Input';
+-import { OtpModal } from '../../components/OtpModal';
+-import { authService } from '../../services/authService';
+-import { useAuthStore } from '../../store/authStore';
+-import toast from 'react-hot-toast';
+-
+-export const SignupRecruiter: React.FC = () => {
+-  const navigate = useNavigate();
+-  const { setAuth } = useAuthStore();
+-  const [showOtp, setShowOtp] = useState(false);
+-  const [loading, setLoading] = useState(false);
+-  const [showPassword, setShowPassword] = useState(false);
+-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+-
+-  const [formData, setFormData] = useState({
+-    name: '',
+-    companyEmail: '',
+-    password: '',
+-    confirmPassword: '',
+-    companyName: '',
+-    companyWebsite: '',
+-  });
+-
+-  const [errors, setErrors] = useState<Record<string, string>>({});
+-
+-  const update = (field: string, value: string) => {
+-    setFormData((prev) => ({ ...prev, [field]: value }));
+-    setErrors((prev) => ({ ...prev, [field]: '' }));
+-  };
+-
+-  const validate = () => {
+-    const errs: Record<string, string> = {};
+-    if (!formData.name.trim()) errs.name = 'Name is required';
+-    if (!formData.companyEmail.trim()) errs.companyEmail = 'Company email is required';
+-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.companyEmail)) errs.companyEmail = 'Invalid email';
+-    if (!formData.password) errs.password = 'Password is required';
+-    else if (formData.password.length < 8) errs.password = 'Password must be at least 8 characters';
+-    if (formData.password !== formData.confirmPassword) errs.confirmPassword = 'Passwords do not match';
+-    if (!formData.companyName.trim()) errs.companyName = 'Company name is required';
+-    if (!formData.companyWebsite.trim()) errs.companyWebsite = 'Company website is required';
+-    setErrors(errs);
+-    return Object.keys(errs).length === 0;
+-  };
+-
+-  const handleSubmit = async (e: React.FormEvent) => {
+-    e.preventDefault();
+-    if (!validate()) return;
+-    setLoading(true);
+-    try {
+-      await authService.signupRecruiter({
+-        name: formData.name,
+-        companyEmail: formData.companyEmail,
+-        password: formData.password,
+-        companyName: formData.companyName,
+-        companyWebsite: formData.companyWebsite,
+-      });
+-      setShowOtp(true);
+-    } catch (err: unknown) {
+-      const msg = err instanceof Error ? err.message : 'Signup failed';
+-      toast.error(msg);
+-    } finally {
+-      setLoading(false);
+-    }
+-  };
+-
+-  const handleVerifyOtp = async (otp: string) => {
+-    const data = await authService.verifyOtp({ email: formData.companyEmail, otp, role: 'RECRUITER' });
+-    // data is LoginResponse ΓÇö build a User object for the store
+-    const user = {
+-      id: data.userId,
+-      name: data.name,
+-      companyEmail: data.email,
+-      companyName: formData.companyName,
+-      companyWebsite: formData.companyWebsite,
+-      role: 'RECRUITER' as const,
+-      emailVerified: true,
+-    };
+-    setAuth(user, data.token);
+-    toast.success('Account created! Welcome to mutex ≡ƒÄë');
+-    navigate('/recruiter');
+-  };
+-
+-  const handleResendOtp = async () => {
+-    await authService.resendOtp(formData.companyEmail, 'RECRUITER');
+-  };
+-
+-  return (
+-    <div className="auth-page auth-page-full">
+-      <div className="auth-container auth-container-centered">
+-        <div className="auth-card auth-card-wide">
+-          <Link to="/" className="auth-logo">
+-            <div className="auth-logo-icon"><Code2 size={20} /></div>
+-            <span className="auth-logo-text">mutex</span>
+-          </Link>
+-
+-          <h1 className="auth-title">Create recruiter account</h1>
+-          <p className="auth-subtitle">Start building real-world coding assessments</p>
+-
+-          <form className="auth-form" onSubmit={handleSubmit} noValidate>
+-            <Input
+-              label="Full Name"
+-              placeholder="Jane Smith"
+-              value={formData.name}
+-              onChange={(e) => update('name', e.target.value)}
+-              error={errors.name}
+-              id="recruiter-signup-name"
+-              autoComplete="name"
+-            />
+-            <Input
+-              label="Company Email"
+-              type="email"
+-              placeholder="you@company.com"
+-              value={formData.companyEmail}
+-              onChange={(e) => update('companyEmail', e.target.value)}
+-              error={errors.companyEmail}
+-              id="recruiter-signup-email"
+-              autoComplete="email"
+-            />
+-            <Input
+-              label="Password"
+-              type={showPassword ? 'text' : 'password'}
+-              placeholder="Min. 8 characters"
+-              value={formData.password}
+-              onChange={(e) => update('password', e.target.value)}
+-              error={errors.password}
+-              id="recruiter-signup-password"
+-              rightIcon={
+-                <button type="button" className="password-toggle" onClick={() => setShowPassword(!showPassword)}>
+-                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+-                </button>
+-              }
+-            />
+-            <Input
+-              label="Confirm Password"
+-              type={showConfirmPassword ? 'text' : 'password'}
+-              placeholder="Repeat your password"
+-              value={formData.confirmPassword}
+-              onChange={(e) => update('confirmPassword', e.target.value)}
+-              error={errors.confirmPassword}
+-              id="recruiter-signup-confirm-password"
+-              rightIcon={
+-                <button type="button" className="password-toggle" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
+-                  {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+-                </button>
+-              }
+-            />
+-            <Input
+-              label="Company Name"
+-              placeholder="e.g., Acme Corp"
+-              value={formData.companyName}
+-              onChange={(e) => update('companyName', e.target.value)}
+-              error={errors.companyName}
+-              id="recruiter-signup-company"
+-            />
+-            <Input
+-              label="Company Website"
+-              type="url"
+-              placeholder="https://yourcompany.com"
+-              value={formData.companyWebsite}
+-              onChange={(e) => update('companyWebsite', e.target.value)}
+-              error={errors.companyWebsite}
+-              id="recruiter-signup-website"
+-            />
+-
+-            <Button
+-              type="submit"
+-              variant="primary"
+-              size="lg"
+-              loading={loading}
+-              className="auth-submit"
+-              id="recruiter-signup-submit"
+-            >
+-              Create Recruiter Account
+-            </Button>
+-          </form>
+-
+-          <p className="auth-switch">
+-            Already have an account?{' '}
+-            <Link to="/login?role=recruiter" className="auth-switch-link">Sign in</Link>
+-          </p>
+-          <p className="auth-switch">
+-            Looking to practice?{' '}
+-            <Link to="/signup/practice" className="auth-switch-link">Sign up here</Link>
+-          </p>
+-        </div>
+-      </div>
+-
+-      <OtpModal
+-        isOpen={showOtp}
+-        onClose={() => setShowOtp(false)}
+-        email={formData.companyEmail}
+-        onVerify={handleVerifyOtp}
+-        onResend={handleResendOtp}
+-      />
+-    </div>
+-  );
+-};
+diff --git a/src/pages/practice/editor/AiChat.tsx b/src/pages/practice/editor/AiChat.tsx
+index 1325710..c886a56 100644
+--- a/src/pages/practice/editor/AiChat.tsx
++++ b/src/pages/practice/editor/AiChat.tsx
+@@ -1,14 +1,15 @@
+ import React, { useState, useRef, useEffect } from 'react';
+ import { Send, Bot, Plus, RotateCcw, X } from 'lucide-react';
+ import { aiService } from '../../../services/aiService';
+-import type { ChatMessage } from '../../../types';
++import type { ChatMessage, LlmOptionPublic } from '../../../types';
+ 
+ interface AiChatProps {
+   projectId: string;
++  llmOptions?: LlmOptionPublic[];
+   onClose?: () => void;
+ }
+ 
+-export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
++export const AiChat: React.FC<AiChatProps> = ({ projectId, llmOptions, onClose }) => {
+   const [messages, setMessages] = useState<ChatMessage[]>([
+     {
+       role: 'assistant',
+@@ -19,6 +20,13 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
+   const [input, setInput] = useState('');
+   const [loading, setLoading] = useState(false);
+   const [sessionCount, setSessionCount] = useState(1);
++  const [selectedLlmId, setSelectedLlmId] = useState<string>('');
++
++  useEffect(() => {
++    if (llmOptions && llmOptions.length > 0 && !selectedLlmId) {
++      setSelectedLlmId(llmOptions[0].id);
++    }
++  }, [llmOptions]);
+   const messagesEndRef = useRef<HTMLDivElement>(null);
+   const inputRef = useRef<HTMLTextAreaElement>(null);
+ 
+@@ -40,7 +48,7 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
+     setLoading(true);
+ 
+     try {
+-      const aiMessage = await aiService.sendMessage(projectId, userMessage.content);
++      const aiMessage = await aiService.sendMessage(projectId, userMessage.content, selectedLlmId);
+       setMessages((prev) => [...prev, aiMessage]);
+     } catch {
+       setMessages((prev) => [
+@@ -82,6 +90,17 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
+           <span className="copilot-dot" />
+           <span className="copilot-title">AI Assistant</span>
+           <span className="copilot-session-badge">#{sessionCount}</span>
++            {llmOptions && llmOptions.length > 0 && (
++              <select 
++                style={{ marginLeft: '10px', fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: '#374151', color: '#fff', border: '1px solid #4b5563' }} 
++                value={selectedLlmId} 
++                onChange={e => setSelectedLlmId(e.target.value)}
++              >
++                {llmOptions.map(opt => (
++                  <option key={opt.id} value={opt.id}>{opt.provider} ({opt.model})</option>
++                ))}
++              </select>
++            )}
+         </div>
+         <div className="copilot-header-actions">
+           <button className="copilot-icon-btn" title="New session" onClick={handleNewSession}>
+@@ -156,3 +175,6 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, onClose }) => {
+     </div>
+   );
+ };
++
++
++
+diff --git a/src/pages/practice/editor/EditorPage.tsx b/src/pages/practice/editor/EditorPage.tsx
+index 119fa70..3340ea9 100644
+--- a/src/pages/practice/editor/EditorPage.tsx
++++ b/src/pages/practice/editor/EditorPage.tsx
+@@ -26,8 +26,9 @@ export const EditorPage: React.FC = () => {
+   const { setCurrentFile, openFile } = useEditorStore();
+   const { start, setElapsed, reset } = useTimerStore();
+ 
+-  const [bottomTab, setBottomTab] = useState<'terminal' | 'readme' | 'tests'>('terminal');
++  const [bottomTab, setBottomTab] = useState<'terminal' | 'readme' | 'tests' | 'preview'>('terminal');
+   const [showSubmitModal, setShowSubmitModal] = useState(false);
++  const [previewPort, setPreviewPort] = useState<number | null>(null);
+ 
+   // Panel visibility toggles ΓÇö exactly like VS Code
+   const [showSidebar, setShowSidebar] = useState(true);
+@@ -259,13 +260,15 @@ export const EditorPage: React.FC = () => {
+           </button>
+ 
+           {/* Chat toggle */}
+-          <button
+-            className={`vscode-activity-icon${showChatPanel ? ' vscode-activity-icon--active' : ''}`}
+-            title={showChatPanel ? 'Hide AI Chat (Ctrl+Shift+A)' : 'Show AI Chat (Ctrl+Shift+A)'}
+-            onClick={() => setShowChatPanel(v => !v)}
+-          >
+-            <Bot size={22} />
+-          </button>
++          {project?.llmOptions && project.llmOptions.length > 0 && (
++            <button
++              className={`vscode-activity-icon${showChatPanel ? ' vscode-activity-icon--active' : ''}`}
++              title={showChatPanel ? 'Hide AI Chat (Ctrl+Shift+A)' : 'Show AI Chat (Ctrl+Shift+A)'}
++              onClick={() => setShowChatPanel(v => !v)}
++            >
++              <Bot size={22} />
++            </button>
++          )}
+         </div>
+ 
+         {/* Sidebar / Explorer ΓÇö conditionally rendered */}
+@@ -310,13 +313,13 @@ export const EditorPage: React.FC = () => {
+             <div className="vscode-bottom-panel">
+               {/* Panel tab bar */}
+               <div className="vscode-panel-tabs">
+-                {(['terminal', 'readme', 'tests'] as const).map((tab) => (
++                {(['terminal', 'preview', 'readme', 'tests'] as const).map((tab) => (
+                   <button
+                     key={tab}
+                     className={`vscode-panel-tab${bottomTab === tab ? ' vscode-panel-tab--active' : ''}`}
+                     onClick={() => setBottomTab(tab)}
+                   >
+-                    {tab === 'terminal' ? 'TERMINAL' : tab === 'readme' ? 'README' : 'TEST RESULTS'}
++                    {tab === 'terminal' ? 'TERMINAL' : tab === 'preview' ? 'WEB PREVIEW' : tab === 'readme' ? 'README' : 'TEST RESULTS'}
+                   </button>
+                 ))}
+                 {/* Close panel button on right side of tab bar */}
+@@ -331,7 +334,31 @@ export const EditorPage: React.FC = () => {
+ 
+               {/* Panel content */}
+               <div className="vscode-panel-content">
+-                {bottomTab === 'terminal' && <Terminal projectId={id || ''} onReady={handleContainerReady} />}
++                {bottomTab === 'terminal' && (
++                  <Terminal 
++                    projectId={id || ''} 
++                    onReady={handleContainerReady} 
++                    onPreviewOpen={(port) => {
++                      setPreviewPort(port);
++                      setBottomTab('preview');
++                    }}
++                  />
++                )}
++                {bottomTab === 'preview' && (
++                  <div style={{ width: '100%', height: '100%', background: '#fff' }}>
++                    {previewPort ? (
++                      <iframe 
++                        src={`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/preview/${id}/${previewPort}/`}
++                        style={{ width: '100%', height: '100%', border: 'none' }}
++                        title="Web Preview"
++                      />
++                    ) : (
++                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#666' }}>
++                        No preview port selected. Click a localhost URL in the terminal.
++                      </div>
++                    )}
++                  </div>
++                )}
+                 {bottomTab === 'readme' && (
+                   <div className="vscode-readme-content">
+                     <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: 13, color: '#ccc', fontFamily: 'Consolas, monospace' }}>
+@@ -350,10 +377,10 @@ export const EditorPage: React.FC = () => {
+         </div>
+ 
+         {/* Right: AI Chat ΓÇö conditionally rendered */}
+-        {showChatPanel && (
++        {showChatPanel && project?.llmOptions && project.llmOptions.length > 0 && (
+           <div className="vscode-right-panel">
+             {/* Chat panel close button in header (handled inside AiChat) */}
+-            <AiChat projectId={id || ''} onClose={() => setShowChatPanel(false)} />
++            <AiChat projectId={id || ''} llmOptions={project.llmOptions} onClose={() => setShowChatPanel(false)} />
+           </div>
+         )}
+       </div>
+@@ -404,3 +431,4 @@ export const EditorPage: React.FC = () => {
+     </div>
+   );
+ };
++
+diff --git a/src/pages/practice/editor/Terminal.tsx b/src/pages/practice/editor/Terminal.tsx
+index ab1d5be..fa100af 100644
+--- a/src/pages/practice/editor/Terminal.tsx
++++ b/src/pages/practice/editor/Terminal.tsx
+@@ -7,9 +7,10 @@ import 'xterm/css/xterm.css';
+ interface TerminalProps {
+   projectId: string;
+   onReady?: () => void;
++  onPreviewOpen?: (port: number) => void;
+ }
+ 
+-export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady }) => {
++export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady, onPreviewOpen }) => {
+   const terminalRef = useRef<HTMLDivElement>(null);
+   const xtermRef = useRef<XTerm | null>(null);
+   const fitAddonRef = useRef<FitAddon | null>(null);
+@@ -48,7 +49,27 @@ export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady }) => {
+ 
+     const fitAddon = new FitAddon();
+     term.loadAddon(fitAddon);
+-    term.loadAddon(new WebLinksAddon());
++    
++    // Default link handler for http/https URLs
++    term.loadAddon(new WebLinksAddon((event, uri) => {
++      // Intercept localhost/127.0.0.1
++      const match = uri.match(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/);
++      if (match && onPreviewOpen) {
++        event.preventDefault();
++        onPreviewOpen(parseInt(match[2], 10));
++      } else {
++        window.open(uri, '_blank');
++      }
++    }));
++
++    // Register a custom regex matcher just in case WebLinksAddon misses some weird formats
++    term.registerLinkMatcher(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/, (event, uri) => {
++      const match = uri.match(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/);
++      if (match && onPreviewOpen) {
++        event.preventDefault();
++        onPreviewOpen(parseInt(match[2], 10));
++      }
++    });
+ 
+     term.open(terminalRef.current);
+     try {
+diff --git a/src/pages/recruiter/ProjectSettings.tsx b/src/pages/recruiter/ProjectSettings.tsx
+index f00b848..cb5067d 100644
+--- a/src/pages/recruiter/ProjectSettings.tsx
++++ b/src/pages/recruiter/ProjectSettings.tsx
+@@ -4,12 +4,16 @@ import { useNavigate, useParams } from 'react-router-dom';
+ import { recruiterService } from '../../services/recruiterService';
+ import { ScreenRecordingModal } from '../../components/ScreenRecordingModal';
+ import type { Project } from '../../types';
++import { LlmConfigModal } from '../../components/LlmConfigModal';
++
++import {
+ import {
+   ArrowLeft, Plus, Trash2, Edit2, X,
+   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
+-  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle
++  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle, Bot, MessageCircle
+ } from 'lucide-react';
+ import toast from 'react-hot-toast';
++import RecruiterChatPanel from './RecruiterChatPanel';
+ 
+ 
+ /* ΓöÇΓöÇ File Explorer ΓöÇΓöÇ */
+@@ -245,11 +249,11 @@ const TYPE_META = {
+ };
+ 
+ /* ΓöÇΓöÇ tabs ΓöÇΓöÇ */
+-type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'recordings';
++type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'recordings' | 'ai';
+ 
+ const emptyTemplate = (): Partial<Project> => ({
+   name: '', description: '', readme: '',
+-  difficulty: 'MEDIUM', category: 'backend', languages: ['JavaScript'],
++  difficulty: 'MEDIUM', category: 'backend', languages: [],
+   tags: [], dockerFilePath: 'Dockerfile',
+   estimatedMinutes: 45,
+   testCases: {},
+@@ -275,8 +279,11 @@ export default function ProjectSettings() {
+   const [recordingCandidates, setRecordingCandidates] = useState<string[]>([]);
+   const [selectedRecCandidate, setSelectedRecCandidate] = useState<string | null>(null);
+   const [candidateRecordings, setCandidateRecordings] = useState<any[]>([]);
++  const [isLlmModalOpen, setIsLlmModalOpen] = useState(false);
+   const [selectedVideoUrl, setSelectedVideoUrl] = useState<string | null>(null);
+   const [loadingRecordings, setLoadingRecordings] = useState(false);
++  const [activeChatCandidate, setActiveChatCandidate] = useState<string | null>(null);
++  const [approvalRequests, setApprovalRequests] = useState<any[]>([]);
+ 
+   const [editingTC, setEditingTC]   = useState<TC | null>(null);
+   const [showDrawer, setShowDrawer] = useState(false);
+@@ -305,6 +312,21 @@ export default function ProjectSettings() {
+     }
+   }, [id, isNew]);
+ 
++  useEffect(() => {
++    if (!id || isNew) return;
++    const evtSource = new EventSource(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/terminal/notifications/${id}`);
++    evtSource.onmessage = (e) => {
++      try {
++        const data = JSON.parse(e.data);
++        if (data.type === 'COMMAND_APPROVAL') {
++          toast(`Candidate wants to run: ${data.command}`, { icon: 'ΓÜá∩╕Å' });
++          setApprovalRequests(prev => [...prev, data]);
++        }
++      } catch (err) {}
++    };
++    return () => evtSource.close();
++  }, [id, isNew]);
++
+   useEffect(() => {
+     if (activeTab === 'recordings' && id && !isNew) {
+       recruiterService.getCandidatesWithRecordings(id)
+@@ -505,6 +527,7 @@ export default function ProjectSettings() {
+     { id: 'files',     label: 'Starter Files', icon: <FileSearch size={15}/> },
+     { id: 'candidates', label: 'Candidates', icon: <UserPlus size={15}/> },
+     { id: 'recordings', label: 'Recordings', icon: <Film size={15}/> },
++    { id: 'ai',         label: 'AI Settings', icon: <Bot size={15}/> },
+   ];
+ 
+   return (
+@@ -535,36 +558,37 @@ export default function ProjectSettings() {
+             </button>
+           ))}
+         </div>
+-        {/* Action button ΓÇö Next on all tabs except last, Save on last tab */}
+         {(() => {
+-          const currentIdx = TABS.findIndex(t => t.id === activeTab);
+-          const isLastTab = currentIdx === TABS.length - 1;
+-          if (isLastTab) {
++            const currentIdx = TABS.findIndex(t => t.id === activeTab);
++            const isLastTab = currentIdx === TABS.length - 1;
++            const disablePublish = form.indexingStatus && form.indexingStatus !== 'COMPLETED' && form.indexingStatus !== 'NONE';
++            if (isLastTab) {
++              return (
++                <button
++                  className="ps-drawer-save"
++                  onClick={handlePublish}
++                  disabled={saving || disablePublish}
++                  style={{ fontSize: 13, padding: '7px 20px', marginRight: 8, background: form.status === 'ACTIVE' ? '#059669' : disablePublish ? '#9ca3af' : undefined }}
++                  title={disablePublish ? 'Please wait for codebase indexing to finish before publishing' : ''}
++                >
++                  {saving ? 'Saving...' : disablePublish ? 'Indexing...' : form.status === 'ACTIVE' ? 'Saved' : 'Save'}
++                </button>
++              );
++            }
+             return (
+               <button
+                 className="ps-drawer-save"
+-                onClick={handlePublish}
++                onClick={async () => {
++                  if (!form.name?.trim()) { toast.error('Please enter a Challenge Name first'); return; }
++                  await handleSave(true);
++                  setTab(TABS[currentIdx + 1].id);
++                }}
+                 disabled={saving}
+-                style={{ fontSize: 13, padding: '7px 20px', marginRight: 8, background: form.status === 'ACTIVE' ? '#059669' : undefined }}
++                style={{ fontSize: 13, padding: '7px 20px', marginRight: 8 }}
+               >
+-                {saving ? 'SavingΓÇª' : form.status === 'ACTIVE' ? 'Γ£ô Saved' : 'Save'}
++                {saving ? 'SavingΓÇª' : 'Next ΓåÆ'}
+               </button>
+             );
+-          }
+-          return (
+-            <button
+-              className="ps-drawer-save"
+-              onClick={async () => {
+-                if (!form.name?.trim()) { toast.error('Please enter a Challenge Name first'); return; }
+-                await handleSave(true);
+-                setTab(TABS[currentIdx + 1].id);
+-              }}
+-              disabled={saving}
+-              style={{ fontSize: 13, padding: '7px 20px', marginRight: 8 }}
+-            >
+-              {saving ? 'SavingΓÇª' : 'Next ΓåÆ'}
+-            </button>
+-          );
+         })()}
+       </div>
+ 
+@@ -1081,13 +1105,22 @@ export default function ProjectSettings() {
+                             <td style={{ padding: '12px 8px', textAlign: 'right' }}>
+                               <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                                 {c.active !== false && c.otpVerified && (
+-                                  <button 
+-                                    onClick={() => setViewingCandidate(c.userEmail)}
+-                                    className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
+-                                    title="View Screen Recording"
+-                                  >
+-                                    <Eye size={18} />
+-                                  </button>
++                                  <>
++                                    <button 
++                                      onClick={() => setActiveChatCandidate(c.userEmail)}
++                                      className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
++                                      title="Live Chat & Terminals"
++                                    >
++                                      <MessageCircle size={18} />
++                                    </button>
++                                    <button 
++                                      onClick={() => setViewingCandidate(c.userEmail)}
++                                      className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
++                                      title="View Screen Recording"
++                                    >
++                                      <Eye size={18} />
++                                    </button>
++                                  </>
+                                 )}
+                                 {c.active !== false && (
+                                   <button 
+@@ -1236,8 +1269,77 @@ export default function ProjectSettings() {
+             )}
+           </div>
+         )}
++
++        {activeTab === 'ai' && (
++          <div className="ps-section">
++            <div className="ps-section-header">
++              <div>
++                <h2 className="ps-section-title">AI Model Settings</h2>
++                <p className="ps-section-sub">Manage LLM configurations for this project's AI Chat.</p>
++              </div>
++              <button className="ps-add-btn" onClick={() => setIsLlmModalOpen(true)}>
++                <Plus size={14} /> Add Config
++              </button>
++            </div>
++            <div className="ps-section-content" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
++              {(!form.llmOptions || form.llmOptions.length === 0) ? (
++                <div className="ps-empty" style={{ background: 'transparent' }}>
++                  <p className="ps-empty-sub">No AI configurations added yet. Click "Add Config" to create one.</p>
++                </div>
++              ) : (
++                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
++                  {form.llmOptions.map((opt, idx) => (
++                    <div key={opt.id || idx} style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 16, background: '#fff' }}>
++                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
++                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
++                          <Bot size={18} color="#3b82f6" />
++                          <span style={{ fontWeight: 600, color: '#1f2937' }}>{opt.provider.toUpperCase()}</span>
++                        </div>
++                        <button 
++                          onClick={() => {
++                            const newOpts = [...(form.llmOptions || [])];
++                            newOpts.splice(idx, 1);
++                            setForm({ ...form, llmOptions: newOpts });
++                          }}
++                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}
++                        >
++                          <Trash2 size={16} />
++                        </button>
++                      </div>
++                      <div style={{ fontSize: 13, color: '#4b5563', display: 'flex', flexDirection: 'column', gap: 6 }}>
++                        <div><strong>Model:</strong> {opt.model}</div>
++                        {opt.temperature !== undefined && <div><strong>Temperature:</strong> {opt.temperature}</div>}
++                        {opt.systemPrompt && <div style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}><strong>Prompt:</strong> {opt.systemPrompt}</div>}
++                      </div>
++                    </div>
++                  ))}
++                </div>
++              )}
++            </div>
++          </div>
++        )}
+       </div>
+ 
++      <LlmConfigModal
++        isOpen={isLlmModalOpen}
++        onClose={() => setIsLlmModalOpen(false)}
++        onSave={async (config) => {
++          const newOpt = {
++            id: Math.random().toString(36).substr(2, 9),
++            provider: config.provider,
++            model: config.model,
++            apiKey: config.credentials.apiKey,
++            temperature: 0.7,
++          };
++          setForm(prev => ({
++            ...prev,
++            llmOptions: [...(prev.llmOptions || []), newOpt]
++          }));
++          setIsLlmModalOpen(false);
++          toast.success("LLM Configuration added. Remember to save the project.");
++        }}
++      />
++
+       <ScreenRecordingModal 
+         isOpen={!!viewingCandidate} 
+         onClose={() => setViewingCandidate(null)} 
+@@ -1247,3 +1349,5 @@ export default function ProjectSettings() {
+     </div>
+   );
+ }
++
++
+diff --git a/src/pages/recruiter/RecruiterChatPanel.tsx b/src/pages/recruiter/RecruiterChatPanel.tsx
+new file mode 100644
+index 0000000..ce1c6c9
+--- /dev/null
++++ b/src/pages/recruiter/RecruiterChatPanel.tsx
+@@ -0,0 +1,123 @@
++import React, { useState, useEffect, useRef } from 'react';
++import { MessageCircle, X, Send, Check, XCircle } from 'lucide-react';
++import { interviewChatService } from '../../services/chatService';
++import type { InterviewChat } from '../../services/chatService';
++import { useAuthStore } from '../../store/authStore';
++import axios from 'axios';
++import '../../components/chat/CandidateChat.css';
++
++interface RecruiterChatPanelProps {
++  projectId: string;
++  candidateEmail: string;
++  onClose: () => void;
++}
++
++const RecruiterChatPanel: React.FC<RecruiterChatPanelProps> = ({ projectId, candidateEmail, onClose }) => {
++  const [messages, setMessages] = useState<any[]>([]);
++  const [text, setText] = useState('');
++  const messagesEndRef = useRef<HTMLDivElement>(null);
++
++  useEffect(() => {
++    // Load history
++    interviewChatService.getChatHistory(projectId, candidateEmail)
++      .then(history => setMessages(history))
++      .catch(err => console.error('Failed to load chat history:', err));
++
++    // Poll for new messages or WS
++    const interval = setInterval(() => {
++      interviewChatService.getChatHistory(projectId, candidateEmail)
++        .then(history => setMessages(history))
++        .catch(() => {});
++    }, 5000);
++
++    return () => clearInterval(interval);
++  }, [projectId, candidateEmail]);
++
++  useEffect(() => {
++    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
++  }, [messages]);
++
++  const handleSend = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (!text.trim()) return;
++
++    const newMsg: InterviewChat = {
++      projectId,
++      candidateEmail,
++      sender: 'RECRUITER',
++      message: text.trim(),
++    };
++
++    setText('');
++    setMessages(prev => [...prev, { ...newMsg, timestamp: new Date().toISOString() }]);
++    
++    try {
++      await interviewChatService.saveMessage(newMsg);
++    } catch (err) {
++      console.error('Failed to save message:', err);
++    }
++  };
++
++  const handleApproval = async (msgIndex: number, command: string, sessionId: string, approved: boolean) => {
++    try {
++      await axios.post(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/terminal/${sessionId}/approve-command?approved=${approved}`);
++      
++      // Update UI to remove buttons
++      setMessages(prev => {
++        const next = [...prev];
++        next[msgIndex] = { ...next[msgIndex], handled: true };
++        return next;
++      });
++    } catch (err) {
++      console.error('Approval failed', err);
++    }
++  };
++
++  return (
++    <div style={{ position: 'fixed', bottom: 20, right: 20, width: 350, height: 500, backgroundColor: '#1e1e1e', borderRadius: 12, display: 'flex', flexDirection: 'column', boxShadow: '0 4px 20px rgba(0,0,0,0.5)', zIndex: 9999 }}>
++      <div style={{ padding: 16, backgroundColor: '#252526', borderTopLeftRadius: 12, borderTopRightRadius: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#fff' }}>
++        <div style={{ fontWeight: 600 }}>Chat with {candidateEmail.split('@')[0]}</div>
++        <button onClick={onClose} style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer' }}>
++          <X size={18} />
++        </button>
++      </div>
++      
++      <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
++        {messages.map((m, i) => (
++          <div key={i} className={`chat-bubble-row ${m.sender === 'RECRUITER' ? 'candidate' : 'recruiter'}`}>
++            <div className="chat-bubble">
++              {m.message}
++              
++              {m.isCommandApproval && !m.handled && (
++                <div style={{ marginTop: 12, display: 'flex', gap: 8 }}>
++                  <button onClick={() => handleApproval(i, m.command, m.sessionId, true)} style={{ flex: 1, padding: '6px', background: '#059669', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
++                    <Check size={14} /> Approve
++                  </button>
++                  <button onClick={() => handleApproval(i, m.command, m.sessionId, false)} style={{ flex: 1, padding: '6px', background: '#dc2626', color: '#fff', border: 'none', borderRadius: 4, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
++                    <XCircle size={14} /> Reject
++                  </button>
++                </div>
++              )}
++            </div>
++          </div>
++        ))}
++        <div ref={messagesEndRef} />
++      </div>
++
++      <form onSubmit={handleSend} style={{ padding: 16, backgroundColor: '#252526', borderBottomLeftRadius: 12, borderBottomRightRadius: 12, display: 'flex', gap: 8 }}>
++        <input 
++          type="text" 
++          placeholder="Type a message..." 
++          value={text}
++          onChange={e => setText(e.target.value)}
++          style={{ flex: 1, padding: '8px 12px', borderRadius: 20, border: 'none', backgroundColor: '#3c3c3c', color: '#fff' }}
++        />
++        <button type="submit" disabled={!text.trim()} style={{ background: '#3b82f6', border: 'none', width: 36, height: 36, borderRadius: '50%', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer' }}>
++          <Send size={16} />
++        </button>
++      </form>
++    </div>
++  );
++};
++
++export default RecruiterChatPanel;
+diff --git a/src/pages/tenant-admin/TenantAdminDashboard.tsx b/src/pages/tenant-admin/TenantAdminDashboard.tsx
+new file mode 100644
+index 0000000..8042507
+--- /dev/null
++++ b/src/pages/tenant-admin/TenantAdminDashboard.tsx
+@@ -0,0 +1,171 @@
++import React, { useEffect, useState } from 'react';
++import { useNavigate } from 'react-router-dom';
++import { tenantAdminService, Recruiter, TenantAdminProfile } from '../../services/tenantAdminService';
++import { useAuthStore } from '../../store/authStore';
++import { Building2, Mail, Plus, Trash2, User, UserCheck, X, LogOut } from 'lucide-react';
++import toast from 'react-hot-toast';
++
++export default function TenantAdminDashboard() {
++  const navigate = useNavigate();
++  const { logout } = useAuthStore();
++  
++  const [profile, setProfile] = useState<TenantAdminProfile | null>(null);
++  const [recruiters, setRecruiters] = useState<Recruiter[]>([]);
++  const [loading, setLoading] = useState(true);
++  
++  const [showAddRecruiter, setShowAddRecruiter] = useState(false);
++  const [recForm, setRecForm] = useState({ name: '', companyEmail: '', password: '' });
++  const [savingRec, setSavingRec] = useState(false);
++
++  useEffect(() => {
++    loadData();
++  }, []);
++
++  const loadData = async () => {
++    setLoading(true);
++    try {
++      const [prof, recs] = await Promise.all([
++        tenantAdminService.getProfile(),
++        tenantAdminService.listRecruiters()
++      ]);
++      setProfile(prof);
++      setRecruiters(recs);
++    } catch (err) {
++      toast.error('Failed to load dashboard data');
++    } finally {
++      setLoading(false);
++    }
++  };
++
++  const handleAddRecruiter = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (!recForm.name || !recForm.companyEmail || !recForm.password) {
++      toast.error('Fill all required fields'); return;
++    }
++    setSavingRec(true);
++    try {
++      await tenantAdminService.createRecruiter(recForm);
++      toast.success('Recruiter created');
++      setRecForm({ name: '', companyEmail: '', password: '' });
++      setShowAddRecruiter(false);
++      loadData();
++    } catch (err: any) {
++      toast.error(err?.response?.data?.message || 'Failed to create recruiter');
++    } finally {
++      setSavingRec(false);
++    }
++  };
++
++  const handleDeleteRecruiter = async (id: string, email: string) => {
++    if (!confirm(`Remove recruiter ${email}?`)) return;
++    try {
++      await tenantAdminService.deleteRecruiter(id);
++      setRecruiters(rs => rs.filter(r => r.id !== id));
++      toast.success('Recruiter removed');
++    } catch {
++      toast.error('Failed to remove recruiter');
++    }
++  };
++
++  if (loading) {
++    return <div className="ad-page"><div className="ad-loading">Loading dashboard...</div></div>;
++  }
++
++  return (
++    <div className="ad-page">
++      <header className="ad-nav">
++        <div className="ad-nav-inner">
++          <div className="ad-brand" style={{display: 'flex', alignItems: 'center', gap: 12}}>
++            {profile?.companyLogoKey ? (
++              <img src={`/api/public/${profile.companyLogoKey}`} alt={profile.companyName} style={{width: 32, height: 32, borderRadius: 6, objectFit: 'cover'}} />
++            ) : (
++              <Building2 size={24} />
++            )}
++            <span className="ad-brand-text">{profile?.companyName}</span>
++            <span className="ad-brand-chip">Admin</span>
++          </div>
++          <div className="ad-nav-actions">
++            <button className="ad-create-btn" onClick={() => setShowAddRecruiter(true)}>
++              <Plus size={15} /> Add Recruiter
++            </button>
++            <button className="ad-logout-btn" onClick={() => { logout(); navigate('/login'); }} title="Sign out">
++              <LogOut size={15} />
++            </button>
++          </div>
++        </div>
++      </header>
++
++      <div className="ad-body">
++        <div className="ad-table-wrap">
++          <div className="ad-table-header">
++            <h2 className="ad-table-title">Recruiter Accounts</h2>
++            <p className="ad-table-sub">Manage recruiters for your organization.</p>
++          </div>
++          {recruiters.length === 0 ? (
++            <div className="ad-empty">
++              <Building2 size={40} className="ad-empty-icon"/>
++              <p className="ad-empty-title">No recruiters yet</p>
++              <p className="ad-empty-sub">Add recruiter accounts here.</p>
++              <button className="ad-create-btn" onClick={()=>setShowAddRecruiter(true)}>
++                <Plus size={15}/>Add First Recruiter
++              </button>
++            </div>
++          ) : (
++            <table className="ad-table">
++              <thead><tr><th>Name</th><th>Email</th><th>Verified</th><th>Joined</th><th/></tr></thead>
++              <tbody>
++                {recruiters.map(r => (
++                  <tr key={r.id} className="ad-row">
++                    <td className="ad-td-text" style={{fontWeight:600,color:'#111827'}}><User size={13} style={{marginRight:6,verticalAlign:'middle'}}/>{r.name}</td>
++                    <td className="ad-td-text"><Mail size={13} style={{marginRight:6,verticalAlign:'middle'}}/>{r.companyEmail}</td>
++                    <td>
++                      <span className={`ad-status-btn ${r.emailVerified?'ad-status-btn--active':'ad-status-btn--hidden'}`} style={{cursor:'default'}}>
++                        {r.emailVerified ? <><UserCheck size={11}/>Verified</> : 'Unverified'}
++                      </span>
++                    </td>
++                    <td className="ad-td-text">{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : 'ΓÇö'}</td>
++                    <td className="ad-td-actions">
++                      <button className="ad-action-btn ad-action-btn--danger" title="Remove" onClick={()=>handleDeleteRecruiter(r.id,r.companyEmail)}><Trash2 size={15}/></button>
++                    </td>
++                  </tr>
++                ))}
++              </tbody>
++            </table>
++          )}
++        </div>
++      </div>
++
++      {showAddRecruiter && (
++        <div className="ad-modal-overlay" onClick={()=>setShowAddRecruiter(false)}>
++          <div className="ad-modal" onClick={e=>e.stopPropagation()}>
++            <div className="ad-modal-header">
++              <div className="ad-modal-title-row">
++                <Building2 size={20} className="ad-modal-icon"/>
++                <h3 className="ad-modal-title">Add Recruiter</h3>
++              </div>
++              <button className="ad-modal-close" onClick={()=>setShowAddRecruiter(false)}><X size={18}/></button>
++            </div>
++            <form onSubmit={handleAddRecruiter} className="ad-modal-body">
++              <div className="ad-modal-field">
++                <label className="ad-modal-label"><User size={13}/> Full Name <span className="ps-required">*</span></label>
++                <input className="ad-modal-input" placeholder="John Smith" value={recForm.name} onChange={e=>setRecForm({...recForm,name:e.target.value})}/>
++              </div>
++              <div className="ad-modal-field">
++                <label className="ad-modal-label"><Mail size={13}/> Email <span className="ps-required">*</span></label>
++                <input className="ad-modal-input" type="email" placeholder="john@company.com" value={recForm.companyEmail} onChange={e=>setRecForm({...recForm,companyEmail:e.target.value})}/>
++              </div>
++              <div className="ad-modal-field">
++                <label className="ad-modal-label">Password <span className="ps-required">*</span></label>
++                <input className="ad-modal-input" type="password" placeholder="Temporary password" value={recForm.password} onChange={e=>setRecForm({...recForm,password:e.target.value})}/>
++              </div>
++              <div className="ad-modal-footer">
++                <button type="button" className="ad-modal-cancel" onClick={()=>setShowAddRecruiter(false)}>Cancel</button>
++                <button type="submit" className="ad-modal-save" disabled={savingRec}>{savingRec?'CreatingΓÇª':'Create Recruiter'}</button>
++              </div>
++            </form>
++          </div>
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/src/pages/tenant-admin/TenantAdminOnboarding.tsx b/src/pages/tenant-admin/TenantAdminOnboarding.tsx
+new file mode 100644
+index 0000000..cbd60ec
+--- /dev/null
++++ b/src/pages/tenant-admin/TenantAdminOnboarding.tsx
+@@ -0,0 +1,103 @@
++import React, { useState } from 'react';
++import { useSearchParams, useNavigate } from 'react-router-dom';
++import { tenantAdminService } from '../../services/tenantAdminService';
++import { Building2, Lock, ArrowRight } from 'lucide-react';
++import toast from 'react-hot-toast';
++
++export default function TenantAdminOnboarding() {
++  const [searchParams] = useSearchParams();
++  const token = searchParams.get('token');
++  const navigate = useNavigate();
++
++  const [password, setPassword] = useState('');
++  const [confirmPassword, setConfirmPassword] = useState('');
++  const [loading, setLoading] = useState(false);
++
++  if (!token) {
++    return (
++      <div className="ps-container">
++        <div className="ps-card">
++          <div className="ps-header">
++            <h1 className="ps-title">Invalid Link</h1>
++            <p className="ps-subtitle">No onboarding token found. Please check your email link.</p>
++          </div>
++        </div>
++      </div>
++    );
++  }
++
++  const handleSubmit = async (e: React.FormEvent) => {
++    e.preventDefault();
++    if (!password) {
++      toast.error('Password is required');
++      return;
++    }
++    if (password !== confirmPassword) {
++      toast.error('Passwords do not match');
++      return;
++    }
++
++    setLoading(true);
++    try {
++      await tenantAdminService.onboard({ token, password });
++      toast.success('Password set successfully!');
++      navigate('/login');
++    } catch (err: any) {
++      toast.error(err?.response?.data?.message || 'Failed to complete onboarding');
++    } finally {
++      setLoading(false);
++    }
++  };
++
++  return (
++    <div className="ps-container">
++      <div className="ps-card">
++        <div className="ps-header">
++          <div className="ps-logo">
++            <div className="ps-logo-icon">
++              <Building2 size={24} />
++            </div>
++            <span className="ps-logo-text">mutex</span>
++          </div>
++          <h1 className="ps-title">Welcome to Mutex</h1>
++          <p className="ps-subtitle">Set your password to activate your Tenant Admin account.</p>
++        </div>
++
++        <form onSubmit={handleSubmit} className="ps-form">
++          <div className="ps-input-group">
++            <label className="ps-label">New Password</label>
++            <div className="ps-input-wrap">
++              <Lock size={16} className="ps-input-icon" />
++              <input
++                type="password"
++                className="ps-input"
++                placeholder="Must be at least 8 characters"
++                value={password}
++                onChange={e => setPassword(e.target.value)}
++              />
++            </div>
++          </div>
++
++          <div className="ps-input-group">
++            <label className="ps-label">Confirm Password</label>
++            <div className="ps-input-wrap">
++              <Lock size={16} className="ps-input-icon" />
++              <input
++                type="password"
++                className="ps-input"
++                placeholder="Confirm your new password"
++                value={confirmPassword}
++                onChange={e => setConfirmPassword(e.target.value)}
++              />
++            </div>
++          </div>
++
++          <button type="submit" className="ps-btn" disabled={loading}>
++            <span>{loading ? 'Activating...' : 'Set Password & Continue'}</span>
++            <ArrowRight size={18} />
++          </button>
++        </form>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/services/adminService.ts b/src/services/adminService.ts
+index 99e7325..6bc4081 100644
+--- a/src/services/adminService.ts
++++ b/src/services/adminService.ts
+@@ -13,6 +13,17 @@ export type AdminRecruiter = {
+   createdAt: string;
+ };
+ 
++export type AdminTenant = {
++  id: string;
++  name?: string;
++  email: string;
++  phone: string;
++  companyName: string;
++  companyLogoKey: string;
++  emailVerified: boolean;
++  createdAt: string;
++};
++
+ export const adminService = {
+   // ΓöÇΓöÇΓöÇ Projects ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+   listProjects: async (): Promise<Project[]> => {
+@@ -85,6 +96,25 @@ export const adminService = {
+     await adminApi.delete(`${BASE}/recruiters/${id}`);
+   },
+ 
++  // ΓöÇΓöÇΓöÇ Tenant Admins ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
++  listTenantAdmins: async (): Promise<AdminTenant[]> => {
++    const res = await adminApi.get(`${BASE}/tenant-admins`);
++    return res.data;
++  },
++  createTenantAdmin: async (data: {
++    email: string; phone: string; companyName: string; logo: File;
++  }): Promise<AdminTenant> => {
++    const formData = new FormData();
++    formData.append('email', data.email);
++    formData.append('phone', data.phone);
++    formData.append('companyName', data.companyName);
++    formData.append('file', data.logo);
++    const res = await adminApi.post(`${BASE}/tenant-admins`, formData, {
++      headers: { 'Content-Type': 'multipart/form-data' },
++    });
++    return res.data.data ?? res.data;
++  },
++
+   // ΓöÇΓöÇΓöÇ Admins (via auth controller) ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+   listAdmins: async () => {
+     const res = await adminApi.get('/api/admin/auth/users');
+diff --git a/src/services/aiService.ts b/src/services/aiService.ts
+index 6821864..af26a56 100644
+--- a/src/services/aiService.ts
++++ b/src/services/aiService.ts
+@@ -7,8 +7,8 @@ export const aiService = {
+     return response.data;
+   },
+ 
+-  sendMessage: async (projectId: string, message: string): Promise<ChatMessage> => {
+-    const response = await api.post(`/api/chat/${projectId}/message`, { message });
++  sendMessage: async (projectId: string, message: string, llmOptionId?: string): Promise<ChatMessage> => {
++    const response = await api.post(`/api/chat/${projectId}/message`, { message, llmOptionId });
+     return response.data;
+   },
+ 
+@@ -17,27 +17,54 @@ export const aiService = {
+     message: string,
+     onChunk: (chunk: string) => void,
+     onDone: () => void,
+-    onError: (err: Error) => void
++    onError: (error: Error) => void,
++    llmOptionId?: string
+   ): (() => void) => {
+-    const url = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/chat/${projectId}/stream?message=${encodeURIComponent(message)}`;
++    const url = `${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/chat/${projectId}/stream?message=${encodeURIComponent(message)}${llmOptionId ? `&llmOptionId=${encodeURIComponent(llmOptionId)}` : ''}`;
+     const token = localStorage.getItem('mutex_token');
+-    const eventSource = new EventSource(token ? `${url}&token=${token}` : url);
+-
+-    eventSource.onmessage = (event) => {
+-      if (event.data === '[DONE]') {
+-        onDone();
+-        eventSource.close();
+-      } else {
+-        onChunk(event.data);
+-      }
+-    };
++    const abortController = new AbortController();
+ 
+-    eventSource.onerror = () => {
+-      onError(new Error('SSE connection error'));
+-      eventSource.close();
+-    };
++    fetch(url, {
++      method: 'GET',
++      headers: {
++        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
++      },
++      signal: abortController.signal
++    }).then(async response => {
++      const reader = response.body?.getReader();
++      const decoder = new TextDecoder();
++      if (!reader) return;
++      
++      let buffer = '';
++      while (true) {
++        const { done, value } = await reader.read();
++        if (done) {
++          onDone();
++          break;
++        }
++        buffer += decoder.decode(value, { stream: true });
++        const lines = buffer.split('\n');
++        buffer = lines.pop() || '';
++        
++        for (const line of lines) {
++          if (line.startsWith('data: ')) {
++            const data = line.slice(6);
++            if (data === '[DONE]') {
++              onDone();
++              return;
++            } else {
++              onChunk(data);
++            }
++          }
++        }
++      }
++    }).catch(err => {
++      if (err.name !== 'AbortError') {
++        onError(err);
++      }
++    });
+ 
+-    return () => eventSource.close();
++    return () => abortController.abort();
+   },
+ 
+   saveLLMSettings: async (projectId: string, settings: UserLLMSettings): Promise<void> => {
+@@ -53,3 +80,4 @@ export const aiService = {
+     }
+   },
+ };
++
+diff --git a/src/services/recruiterService.ts b/src/services/recruiterService.ts
+index 83bb499..3e7a3b7 100644
+--- a/src/services/recruiterService.ts
++++ b/src/services/recruiterService.ts
+@@ -2,6 +2,10 @@ import api from './api';
+ import type { Project, ProjectAccess, UserLLMSettings } from '../types';
+ 
+ export const recruiterService = {
++  fetchLlmModels: async (provider: string, apiKey: string, endpoint?: string): Promise<{id: string, maxTokens: number}[]> => {
++    const response = await api.post('/api/recruiter/llm/models/fetch', { provider, apiKey, endpoint });
++    return response.data?.data ?? response.data;
++  },
+   getMyProjects: async (): Promise<Project[]> => {
+     const response = await api.get('/api/recruiter/projects');
+     return response.data?.data ?? response.data;
+@@ -51,6 +55,16 @@ export const recruiterService = {
+     });
+     return response.data?.data?.key || response.data?.key;
+   },
++  uploadSkillZip: async (projectId: string, zipFile: File): Promise<string> => {
++    const formData = new FormData();
++    formData.append('file', zipFile);
++    const response = await api.post(`/api/recruiter/projects/${projectId}/skills/upload`, formData, {
++      headers: { 'Content-Type': 'multipart/form-data' },
++    });
++    return response.data?.data?.key || response.data?.key;
++  },
++
++
+ 
+   updateProject: async (projectId: string, data: Partial<Project>): Promise<Project> => {
+     const response = await api.put(`/api/recruiter/projects/${projectId}`, data);
+@@ -108,7 +122,7 @@ export const recruiterService = {
+ 
+   getCandidateLLMSettings: async (projectId: string, email: string): Promise<UserLLMSettings | null> => {
+     try {
+-      const response = await api.get(`/api/recruiter/projects/${projectId}/candidates/${encodeURIComponent(email)}/llm-settings`);
++      const response = await api.get(`/api/recruiter/projects/${projectId}/settings/llm/${encodeURIComponent(email)}`);
+       return response.data?.data ?? response.data;
+     } catch {
+       return null;
+@@ -116,7 +130,7 @@ export const recruiterService = {
+   },
+ 
+   saveCandidateLLMSettings: async (projectId: string, email: string, settings: UserLLMSettings): Promise<void> => {
+-    await api.put(`/api/recruiter/projects/${projectId}/candidates/${encodeURIComponent(email)}/llm-settings`, settings);
++    await api.put(`/api/recruiter/projects/${projectId}/settings/llm/${encodeURIComponent(email)}`, settings);
+   },
+ 
+   getShareLink: async (projectId: string): Promise<string> => {
+@@ -137,3 +151,5 @@ export const recruiterService = {
+   },
+ };
+ 
++
++
+diff --git a/src/services/tenantAdminService.ts b/src/services/tenantAdminService.ts
+new file mode 100644
+index 0000000..0824df0
+--- /dev/null
++++ b/src/services/tenantAdminService.ts
+@@ -0,0 +1,54 @@
++import api from './api';
++
++const BASE = '/api/tenant-admin';
++
++export type TenantAdminProfile = {
++  id: string;
++  name?: string;
++  email: string;
++  phone: string;
++  companyName: string;
++  companyLogoKey: string;
++  emailVerified: boolean;
++  createdAt: string;
++};
++
++export type Recruiter = {
++  id: string;
++  name: string;
++  companyEmail: string;
++  companyName: string;
++  companyWebsite: string;
++  emailVerified: boolean;
++  createdAt: string;
++};
++
++export const tenantAdminService = {
++  getProfile: async (): Promise<TenantAdminProfile> => {
++    const res = await api.get(`${BASE}/me`);
++    return res.data.data ?? res.data;
++  },
++
++  listRecruiters: async (): Promise<Recruiter[]> => {
++    const res = await api.get(`${BASE}/recruiters`);
++    return res.data;
++  },
++
++  createRecruiter: async (data: {
++    name: string;
++    companyEmail: string;
++    password: string;
++  }): Promise<Recruiter> => {
++    const res = await api.post(`${BASE}/recruiters`, data);
++    return res.data.data ?? res.data;
++  },
++
++  deleteRecruiter: async (id: string): Promise<void> => {
++    await api.delete(`${BASE}/recruiters/${id}`);
++  },
++
++  onboard: async (data: { token: string; password: string }) => {
++    const res = await api.post(`${BASE}/public/onboard`, data);
++    return res.data;
++  }
++};
+diff --git a/src/types/index.ts b/src/types/index.ts
+index 7df28c4..73ea5ba 100644
+--- a/src/types/index.ts
++++ b/src/types/index.ts
+@@ -35,11 +35,13 @@ export interface Project {
+   languages: string[];
+   category: 'frontend' | 'backend' | 'fullstack';
+   dockerFilePath: string;
++  indexingStatus?: 'NONE' | 'IN_PROGRESS' | 'COMPLETED' | 'FAILED';
+   estimatedMinutes: number;
+   testCases: Record<string, unknown>;
+   status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
+   thumbnailUrl?: string;
+   order: number;
++  llmOptions?: LlmOption[];
+   createdAt: string;
+   updatedAt: string;
+ }
+@@ -62,6 +64,7 @@ export interface ProjectSession {
+   testCases: Record<string, unknown>;
+   dockerFilePath: string;
+   status: 'ACTIVE' | 'SUBMITTED' | 'COMPLETED';
++  llmOptions?: LlmOptionPublic[];
+   elapsedSeconds: number;
+   createdAt: string;
+   updatedAt: string;
+@@ -73,6 +76,23 @@ export interface ChatMessage {
+   timestamp: string;
+ }
+ 
++export interface LlmOption {
++  id?: string;
++  provider: string; // OPENAI, GEMINI, CLAUDE
++  model: string;
++  apiKey?: string;
++  temperature?: number;
++  systemPrompt?: string;
++  skillS3Key?: string;
++  mcpConfig?: string;
++}
++
++export interface LlmOptionPublic {
++  id: string;
++  provider: string;
++  model: string;
++}
++
+ export interface LLMProvider {
+   id: string;
+   name: string;
