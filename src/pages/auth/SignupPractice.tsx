@@ -6,6 +6,9 @@ import { Input } from '../../components/ui/Input';
 import { OtpModal } from '../../components/OtpModal';
 import { authService } from '../../services/authService';
 import { useAuthStore } from '../../store/authStore';
+
+interface PasswordCredentialInit { id: string; password: string; name?: string; }
+declare class PasswordCredential extends Credential { constructor(data: PasswordCredentialInit); }
 import toast from 'react-hot-toast';
 
 const PASSOUT_YEARS = Array.from({ length: 11 }, (_, i) => 2020 + i);
@@ -102,8 +105,8 @@ export const SignupPractice: React.FC = () => {
     setAuth(user, data.token);
     
     // Explicitly tell the browser to save the password using the Credential Management API
-    if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
-      const cred = new window.PasswordCredential({ id: formData.email, password: formData.password });
+    if (typeof PasswordCredential !== 'undefined' && navigator.credentials?.store) {
+      const cred = new PasswordCredential({ id: formData.email, password: formData.password });
       navigator.credentials.store(cred).catch(console.warn);
     }
 

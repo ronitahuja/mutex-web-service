@@ -3,7 +3,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Code2, Eye, EyeOff } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import { authService } from '../../services/authService';
+import type { PracticeUser } from '../../types';
 import toast from 'react-hot-toast';
+
+interface PasswordCredentialInit { id: string; password: string; name?: string; }
+declare class PasswordCredential extends Credential { constructor(data: PasswordCredentialInit); }
 
 export const Login: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -40,12 +44,12 @@ export const Login: React.FC = () => {
         email: data.email,
         role: data.role as 'PRACTICE' | 'RECRUITER' | 'TENANT_ADMIN',
         emailVerified: data.emailVerified,
-      } as any;
+      } as PracticeUser;
       setAuth(user, data.token);
       
       // Explicitly tell the browser to save the password using the Credential Management API
-      if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
-        const cred = new window.PasswordCredential({ id: email, password });
+      if (typeof PasswordCredential !== 'undefined' && navigator.credentials?.store) {
+        const cred = new PasswordCredential({ id: email, password });
         navigator.credentials.store(cred).catch(console.warn);
       }
 
