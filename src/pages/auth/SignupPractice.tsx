@@ -100,6 +100,13 @@ export const SignupPractice: React.FC = () => {
       emailVerified: true,
     };
     setAuth(user, data.token);
+    
+    // Explicitly tell the browser to save the password using the Credential Management API
+    if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
+      const cred = new window.PasswordCredential({ id: formData.email, password: formData.password });
+      navigator.credentials.store(cred).catch(console.warn);
+    }
+
     toast.success('Account created! Welcome to mutex 🎉');
     navigate('/practice');
   };
@@ -133,8 +140,7 @@ export const SignupPractice: React.FC = () => {
           <p className="auth-subtitle">Join thousands of engineers practicing on real projects</p>
 
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
-            {step === 1 && (
-              <>
+            <div style={{ display: step === 1 ? 'block' : 'none' }}>
                 <Input
                   label="Full Name"
                   placeholder="John Doe"
@@ -146,22 +152,25 @@ export const SignupPractice: React.FC = () => {
                 />
                 <Input
                   label="Email"
+                  name="email"
                   type="email"
                   placeholder="you@example.com"
                   value={formData.email}
                   onChange={(e) => update('email', e.target.value)}
                   error={errors.email}
                   id="signup-email"
-                  autoComplete="email"
+                  autoComplete="username"
                 />
                 <Input
                   label="Password"
+                  name="password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="Min. 8 characters"
                   value={formData.password}
                   onChange={(e) => update('password', e.target.value)}
                   error={errors.password}
                   id="signup-password"
+                  autoComplete="new-password"
                   rightIcon={
                     <button type="button" className="password-toggle" onClick={() => setShowPassword(!showPassword)}>
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -170,12 +179,14 @@ export const SignupPractice: React.FC = () => {
                 />
                 <Input
                   label="Confirm Password"
+                  name="confirmPassword"
                   type={showConfirmPassword ? 'text' : 'password'}
                   placeholder="Repeat your password"
                   value={formData.confirmPassword}
                   onChange={(e) => update('confirmPassword', e.target.value)}
                   error={errors.confirmPassword}
                   id="signup-confirm-password"
+                  autoComplete="new-password"
                   rightIcon={
                     <button type="button" className="password-toggle" onClick={() => setShowConfirmPassword(!showConfirmPassword)}>
                       {showConfirmPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -193,11 +204,9 @@ export const SignupPractice: React.FC = () => {
                 >
                   Continue
                 </Button>
-              </>
-            )}
+            </div>
 
-            {step === 2 && (
-              <>
+            <div style={{ display: step === 2 ? 'block' : 'none' }}>
                 <Input
                   label="College / University"
                   placeholder="e.g., IIT Delhi"
@@ -263,8 +272,7 @@ export const SignupPractice: React.FC = () => {
                     Create Account
                   </Button>
                 </div>
-              </>
-            )}
+            </div>
           </form>
 
           <p className="auth-switch">

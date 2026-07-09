@@ -42,6 +42,13 @@ export const Login: React.FC = () => {
         emailVerified: data.emailVerified,
       } as any;
       setAuth(user, data.token);
+      
+      // Explicitly tell the browser to save the password using the Credential Management API
+      if (window.PasswordCredential && navigator.credentials && navigator.credentials.store) {
+        const cred = new window.PasswordCredential({ id: email, password });
+        navigator.credentials.store(cred).catch(console.warn);
+      }
+
       toast.success(`Welcome back, ${data.name || 'User'}!`);
       if (isPractice) navigate('/practice');
       else if (isRecruiter) navigate('/recruiter');
@@ -103,13 +110,6 @@ export const Login: React.FC = () => {
             >
               Recruiter
             </Link>
-            <Link
-              to="/login?role=tenant-admin"
-              className={`login-role-btn${isTenantAdmin ? ' login-role-btn--active' : ''}`}
-              id="login-role-tenant-admin"
-            >
-              Admin
-            </Link>
           </div>
 
           <h1 className="login-title">Welcome back</h1>
@@ -125,12 +125,13 @@ export const Login: React.FC = () => {
               </label>
               <input
                 id="login-email"
+                name="email"
                 type="email"
                 className="lf-input"
                 placeholder={isPractice ? 'you@example.com' : 'you@company.com'}
                 value={email}
                 onChange={e => setEmail(e.target.value)}
-                autoComplete="email"
+                autoComplete="username"
               />
             </div>
 
@@ -143,6 +144,7 @@ export const Login: React.FC = () => {
               <div className="lf-input-wrap">
                 <input
                   id="login-password"
+                  name="password"
                   type={showPassword ? 'text' : 'password'}
                   className="lf-input lf-input--padded"
                   placeholder="Enter your password"
