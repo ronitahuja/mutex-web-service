@@ -1,13 +1,15 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bell, Code2, ChevronDown, Search } from 'lucide-react';
+import { Code2, ChevronDown, MessageSquare, Search, Trophy } from 'lucide-react';
 import { projectService } from '../../services/projectService';
+import { authService } from '../../services/authService';
 import { useAuthStore } from '../../store/authStore';
 import { Modal } from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { LoadingSkeleton } from '../../components/ui/Spinner';
+import { WorkspaceShell } from '../../components/Layout/WorkspaceShell';
 import type { Project } from '../../types';
 import toast from 'react-hot-toast';
 
@@ -32,7 +34,7 @@ function diffLabel(d: string) {
 }
 
 export const PracticeDashboard: React.FC = () => {
-  const { user, logout, isAuthenticated } = useAuthStore();
+  const { user, logout, isAuthenticated, updateUser } = useAuthStore();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -51,21 +53,6 @@ export const PracticeDashboard: React.FC = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectDesc, setNewProjectDesc] = useState('');
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setDropdownOpen(false);
-      }
-    }
-    if (dropdownOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [dropdownOpen]);
 
   const { data: Projects, isLoading } = useQuery({
     queryKey: ['Projects'],
@@ -118,73 +105,33 @@ export const PracticeDashboard: React.FC = () => {
     .slice(0, 2);
 
   return (
-    <div className="lc-page">
-      {/* ── LeetCode-style navbar ─────────────────────────────────── */}
-      <nav className="lc-nav">
-        {/* Logo */}
-        <div className="lc-nav-logo" onClick={() => navigate('/')} role="button" tabIndex={0} aria-label="Home">
-          <Code2 size={20} color="#f97316" />
-          <span className="lc-nav-logo-text">mutex</span>
-        </div>
-
-        {/* Center tabs */}
-        <div className="lc-nav-tabs">
-          {['Problems', 'Discuss', 'Contest'].map((tab) => (
-            <button
-              key={tab}
-              className={`lc-nav-tab ${activeNavTab === tab ? 'lc-nav-tab--active' : ''}`}
-              onClick={() => setActiveNavTab(tab)}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
-
-        {/* Right side */}
-        <div className="lc-nav-right">
-          <button className="lc-premium-btn" id="premium-btn">Premium</button>
-          <button className="lc-icon-btn" aria-label="Notifications" id="notifications-btn">
-            <Bell size={18} />
-          </button>
-
-          {/* Avatar with dropdown */}
-          <div className="lc-avatar-wrap" ref={dropdownRef}>
-            <button
-              className="lc-avatar"
-              onClick={() => setDropdownOpen((p) => !p)}
-              id="profile-avatar-btn"
-              aria-label="Profile menu"
-              aria-expanded={dropdownOpen}
-            >
-              {initials}
-            </button>
-
-            {dropdownOpen && (
-              <div className="lc-dropdown" role="menu">
-                <div className="lc-dropdown-header">
-                  <div className="lc-dropdown-name">{displayName}</div>
-                  <div className="lc-dropdown-email">{userEmail}</div>
-                </div>
-                <button className="lc-dropdown-item" role="menuitem" id="view-profile-btn"
-                  onClick={() => { setDropdownOpen(false); }}>
-                  View Profile
-                </button>
-                <button className="lc-dropdown-item" role="menuitem" id="settings-btn"
-                  onClick={() => { setDropdownOpen(false); }}>
-                  Settings
-                </button>
-                <div className="lc-dropdown-divider" />
-                <button className="lc-dropdown-item lc-dropdown-item--danger" role="menuitem" id="sign-out-btn"
-                  onClick={() => { logout(); navigate('/'); }}>
-                  Sign Out
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      </nav>
-
-      {/* ── Main content ──────────────────────────────────────────── */}
+    <WorkspaceShell
+      eyebrow="Practice workspace"
+      title={activeNavTab}
+      userName={displayName}
+      userDetail={userEmail}
+      initials={initials || 'GU'}
+      onBrandClick={() => navigate('/')}
+      onLogout={() => { logout(); navigate('/'); }}
+      profileLabel="Learner account"
+      onUpdateProfile={async (name) => {
+        const updated = await authService.updateProfile(name);
+        updateUser(updated);
+        toast.success('Profile updated');
+      }}
+      navigation={[
+        {
+          label: 'Workspace',
+          items: [
+            { id: 'problems', label: 'Problems', icon: Code2, active: activeNavTab === 'Problems', onClick: () => setActiveNavTab('Problems') },
+            { id: 'discuss', label: 'Discuss', icon: MessageSquare, active: activeNavTab === 'Discuss', onClick: () => setActiveNavTab('Discuss') },
+            { id: 'contest', label: 'Contest', icon: Trophy, active: activeNavTab === 'Contest', onClick: () => setActiveNavTab('Contest') },
+          ],
+        },
+      ]}
+      showNotifications
+      topbarActions={<button className="lc-premium-btn" id="premium-btn">Premium</button>}
+    >
       <main className="lc-main">
         {/* Filter row */}
         <div className="lc-filter-row">
@@ -361,6 +308,6 @@ export const PracticeDashboard: React.FC = () => {
           </div>
         </div>
       </Modal>
-    </div>
+    </WorkspaceShell>
   );
 };

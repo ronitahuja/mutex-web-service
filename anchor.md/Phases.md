@@ -1,5 +1,7 @@
 # Development Roadmap
 
+## Product Phases
+
 - [COMPLETED] Phase 1 - Foundation: Vite + React + TypeScript setup, Tailwind design system (2599-line components.css), routing, auth flows (login/signup)
 - [COMPLETED] Phase 2 - Core IDE: Monaco editor, xterm terminal, file tree, VS Code layout clone, Docker terminal WebSocket hook
 - [COMPLETED] Phase 3 - AI Integration: AI chat panel, LLM config modal, multi-provider support (OpenAI/Claude/Gemini), code indexing UI
@@ -11,3 +13,24 @@
 - [PLANNED] Phase 9 - Analytics Dashboard: Candidate performance charts, session replays, scoring UI
 - [PLANNED] Phase 10 - Dark Mode & Theming: Dark/light mode toggle, tenant-specific theme customization
 - [PLANNED] Phase 11 - Mobile Responsiveness: Full responsive layouts for tablet/mobile candidate experience
+
+## Developer Workflow Milestones
+
+- [COMPLETED] **Full-Stack Startup Contract**: Documented backend-first startup using the sibling backend's `./run.sh`, followed by frontend `npm run dev`.
+- [COMPLETED] **Runtime Ownership Boundary**: Established that Spring Boot runs locally and backend-owned Redis/Kafka/ZooKeeper run in Docker; the frontend owns no infrastructure containers.
+- [COMPLETED] **Local API Baseline**: Recorded `http://localhost:8080` as the current REST/SSE/WebSocket origin and `VITE_API_BASE_URL` as the intended configuration boundary.
+- [COMPLETED] **Anchor Handoff Refresh**: Updated every backend and frontend anchor document for future task startup context.
+- [PLANNED] **API Origin Consolidation**: Remove remaining hardcoded backend origins, beginning with `adminAuthService.ts`, and verify all real-time consumers.
+- [COMPLETED] **Authenticated Dashboard Arrangement**: Added a reusable Centralis-inspired workspace shell and migrated practice, recruiter, tenant-admin, and platform-admin dashboards without changing the Mutex theme.
+- [COMPLETED] **Dashboard Account Controls**: Added a shared accessible account dropdown, persisted display-name editing, immediate auth-state refresh, and role-correct sign-out across all dashboard roles.
+
+## Current Focus
+
+1. Continue Phase 7 screen-proctoring integration without bypassing the service and hook architecture.
+2. Preserve local compatibility with the backend on port `8080`.
+3. Consolidate API origins only as a dedicated, fully verified cross-cutting task.
+4. Reuse `WorkspaceShell` for future management dashboards instead of creating another independent navbar/sidebar implementation.
+
+## Last Updated
+
+2026-07-19

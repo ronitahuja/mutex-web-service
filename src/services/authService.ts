@@ -1,5 +1,5 @@
 import api from './api';
-import type { OtpVerifyRequest, LoginResponse } from '../types';
+import type { OtpVerifyRequest, LoginResponse, User } from '../types';
 
 // All login/verify endpoints return LoginResponse wrapped in ApiResponse:
 // { success: true, message: "...", data: LoginResponse }
@@ -67,5 +67,10 @@ export const authService = {
   loginCandidate: async (email: string, otp: string, projectId: string): Promise<LoginResponse> => {
     const response = await api.post('/api/auth/login/candidate', null, { params: { email, otp, projectId } });
     return unwrap<LoginResponse>(response.data);
+  },
+
+  updateProfile: async (name: string): Promise<User> => {
+    const response = await api.put('/api/auth/me', { name });
+    return unwrap<User>(response.data);
   },
 };

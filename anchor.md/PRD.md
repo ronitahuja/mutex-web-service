@@ -29,3 +29,45 @@ Mutex is a B2B and B2C vibecoding interview platform.
 - Tailwind-based design system
 - Zustand for auth persistence
 - React Query for data fetching
+- Configurable backend origin through `VITE_API_BASE_URL` for local and deployed environments
+- Consistent REST, SSE, preview, and WebSocket connectivity to the Spring Boot service
+- Clear loading, error, and reconnection feedback for backend-dependent experiences
+- Consistent authenticated dashboard navigation through a shared responsive sidebar/top-bar shell
+- A consistent, accessible account menu with profile editing and sign-out for every authenticated dashboard role
+
+## Local Full-Stack Requirements
+
+- The frontend must run locally through Vite without requiring its own Docker Compose stack.
+- The sibling backend must be treated as available at `http://localhost:8080` in the standard local workflow.
+- The backend's `./run.sh` owns Spring Boot startup and Dockerized Redis/Kafka/ZooKeeper readiness.
+- Frontend development must not start, stop, or redefine backend dependency containers.
+- A developer must be able to start the complete system with two terminals: backend `./run.sh`, then frontend `npm run dev`.
+
+## Local Integration Acceptance Criteria
+
+- Shared Axios requests authenticate through the existing interceptor and reach the local backend origin.
+- API modules and real-time hooks use shared/configurable origins rather than introducing new hardcoded URLs.
+- The IDE can establish its terminal WebSocket against the locally running backend.
+- AI streaming, screen recording, preview proxying, and recruiter notifications retain their backend connection paths.
+- Changing the backend origin is considered complete only when every consumer—including admin authentication—is updated and verified.
+
+## Dashboard Arrangement Acceptance Criteria
+
+- Practice, recruiter, tenant-admin, and platform-admin dashboards share the same high-level shell hierarchy.
+- Role-specific navigation and counts remain functional from the sidebar.
+- Existing primary actions remain available from the sticky top bar or their original in-content empty states.
+- Desktop navigation collapses into an accessible mobile drawer below the shell breakpoint.
+- Mutex visual identity remains unchanged; adopting the arrangement must not import Centralis colors, fonts, assets, or theme behavior.
+- Full-screen coding/interview experiences and public authentication flows remain outside the dashboard shell.
+
+## Dashboard Account Acceptance Criteria
+
+- Clicking the top-right initials opens an account menu containing current identity details, role, Edit profile, and Sign out.
+- The menu works with pointer and keyboard interaction and dismisses on Escape or an outside click.
+- Editing a display name persists to the correct backend account record and updates the visible name/initials without requiring a new login.
+- Login email is displayed but not editable in the compact profile flow.
+- Sign out clears the correct role-specific auth store and redirects away from the protected dashboard.
+
+## Last Updated
+
+2026-07-19

@@ -1,15 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminService } from '../../services/adminService';
-import type { AdminRecruiter, AdminTenant } from '../../services/adminService';
+import type { AdminTenant } from '../../services/adminService';
 import type { Project } from '../../types';
 import { useAdminStore } from '../../store/adminAuthStore';
 import {
   Code2, Plus, Edit2, Trash2, Eye, EyeOff,
-  FlaskConical, Clock, Tag, Layers, Zap, LogOut,
-  UserCheck, ShieldCheck, Building2, X, Mail, Lock, User, Globe, AlertTriangle, Users
+  FlaskConical, Clock, Tag, Layers, Zap,
+  UserCheck, ShieldCheck, Building2, X, Mail, Lock, User, AlertTriangle, Users
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { WorkspaceShell } from '../../components/Layout/WorkspaceShell';
 
 type Tab = 'challenges' | 'admins' | 'tenantAdmins';
 
@@ -19,7 +20,7 @@ const DIFF_COLOR: Record<string, string> = {
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
-  const { admin, adminLogout } = useAdminStore();
+  const { admin, adminLogout, updateAdminProfile } = useAdminStore();
 
   const [activeTab, setActiveTab] = useState<Tab>('challenges');
 
@@ -169,62 +170,68 @@ export default function AdminDashboard() {
   };
 
   const TABS = [
-    { id: 'challenges' as Tab, label: 'Challenges', icon: <Code2 size={15} />, count: projects.length },
-    { id: 'admins'     as Tab, label: 'Admins',      icon: <ShieldCheck size={15} />, count: admins.length },
-    { id: 'tenantAdmins' as Tab, label: 'Tenant Admins', icon: <Users size={15} />, count: tenantAdmins.length },
+    { id: 'challenges' as Tab, label: 'Challenges', icon: Code2, count: projects.length },
+    { id: 'admins'     as Tab, label: 'Admins',      icon: ShieldCheck, count: admins.length },
+    { id: 'tenantAdmins' as Tab, label: 'Tenant Admins', icon: Users, count: tenantAdmins.length },
   ];
 
   return (
-    <div className="ad-page">
-      {/* ── Navbar ── */}
-      <header className="ad-nav">
-        <div className="ad-nav-inner">
-          <div className="ad-brand">
-            <div className="ad-brand-icon"><Code2 size={18} /></div>
-            <span className="ad-brand-text">mutex</span>
-            <span className="ad-brand-chip">Admin</span>
-          </div>
-          <nav className="ad-nav-links">
-            {TABS.map(t => (
-              <button key={t.id} className={`ad-nav-link${activeTab === t.id ? ' ad-nav-link--active' : ''}`} onClick={() => setActiveTab(t.id)}>
-                {t.icon} {t.label}
-                {t.count > 0 && <span className="ad-nav-count">{t.count}</span>}
-              </button>
-            ))}
-          </nav>
-          <div className="ad-nav-actions">
-            <span className="ad-nav-admin">{admin?.name}</span>
-            {activeTab === 'challenges' && (
-              <button className="ad-create-btn" onClick={() => navigate('/admin/projects/new')}>
-                <Plus size={15} /> New Challenge
-              </button>
-            )}
-            {activeTab === 'admins' && (
-              <button className="ad-create-btn" onClick={() => {
-                setEditAdminId(null);
-                setAdminForm({ name: '', email: '', password: '' });
-                setShowAddAdmin(true);
-              }}>
-                <Plus size={15} /> Add Admin
-              </button>
-            )}
-
-            {activeTab === 'tenantAdmins' && (
-              <button className="ad-create-btn" onClick={() => {
-                setEditTaId(null);
-                setTaForm({ email: '', phone: '', companyName: '', logo: null });
-                setShowAddTenantAdmin(true);
-              }}>
-                <Plus size={15} /> Add Tenant Admin
-              </button>
-            )}
-            <button className="ad-logout-btn" onClick={() => { adminLogout(); navigate('/admin/login'); }} title="Sign out">
-              <LogOut size={15} />
+    <WorkspaceShell
+      eyebrow="Administration"
+      title={TABS.find(tab => tab.id === activeTab)?.label || 'Dashboard'}
+      userName={admin?.name || 'Admin'}
+      userDetail={admin?.email}
+      initials={(admin?.name || 'AD').split(' ').map(part => part[0]).join('').slice(0, 2).toUpperCase()}
+      onBrandClick={() => navigate('/')}
+      onLogout={() => { adminLogout(); navigate('/admin/login'); }}
+      profileLabel="Platform administrator"
+      onUpdateProfile={async (name) => {
+        if (!admin) throw new Error('Admin account is unavailable');
+        const updated = await adminService.updateAdmin(admin.id, admin.email, name);
+        updateAdminProfile({ name: updated.name, email: updated.email });
+        toast.success('Profile updated');
+      }}
+      navigation={[
+        {
+          label: 'Manage',
+          items: TABS.map(tab => ({
+            id: tab.id,
+            label: tab.label,
+            icon: tab.icon,
+            active: activeTab === tab.id,
+            badge: tab.count || undefined,
+            onClick: () => setActiveTab(tab.id),
+          })),
+        },
+      ]}
+      topbarActions={(
+        <>
+          {activeTab === 'challenges' && (
+            <button className="ad-create-btn" onClick={() => navigate('/admin/projects/new')}>
+              <Plus size={15} /> New Challenge
             </button>
-          </div>
-        </div>
-      </header>
-
+          )}
+          {activeTab === 'admins' && (
+            <button className="ad-create-btn" onClick={() => {
+              setEditAdminId(null);
+              setAdminForm({ name: '', email: '', password: '' });
+              setShowAddAdmin(true);
+            }}>
+              <Plus size={15} /> Add Admin
+            </button>
+          )}
+          {activeTab === 'tenantAdmins' && (
+            <button className="ad-create-btn" onClick={() => {
+              setEditTaId(null);
+              setTaForm({ email: '', phone: '', companyName: '', logo: null });
+              setShowAddTenantAdmin(true);
+            }}>
+              <Plus size={15} /> Add Tenant Admin
+            </button>
+          )}
+        </>
+      )}
+    >
       <div className="ad-body">
 
         {/* ══════════ CHALLENGES TAB ══════════ */}
@@ -519,6 +526,6 @@ export default function AdminDashboard() {
           </div>
         </div>
       )}
-    </div>
+    </WorkspaceShell>
   );
 }

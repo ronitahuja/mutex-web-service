@@ -21,7 +21,18 @@ export interface RecruiterUser {
   emailVerified: boolean;
 }
 
-export type User = PracticeUser | RecruiterUser;
+export interface TenantAdminUser {
+  id: string;
+  name: string;
+  email: string;
+  phone?: string;
+  companyName?: string;
+  companyLogoKey?: string;
+  role: 'TENANT_ADMIN';
+  emailVerified: boolean;
+}
+
+export type User = PracticeUser | RecruiterUser | TenantAdminUser;
 
 export interface Project {
   id: string;

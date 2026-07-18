@@ -29,6 +29,11 @@ export const tenantAdminService = {
     return res.data.data ?? res.data;
   },
 
+  updateProfile: async (name: string): Promise<TenantAdminProfile> => {
+    const res = await api.put(`${BASE}/me`, { name });
+    return res.data.data ?? res.data;
+  },
+
   listRecruiters: async (): Promise<Recruiter[]> => {
     const res = await api.get(`${BASE}/recruiters`);
     return res.data;

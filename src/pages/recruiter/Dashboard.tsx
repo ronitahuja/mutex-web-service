@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { recruiterService } from '../../services/recruiterService';
+import { authService } from '../../services/authService';
 import { useAuthStore } from '../../store/authStore';
 import type { Project } from '../../types';
 import {
   Plus, Settings, Code2, FlaskConical,
-  Bell, LogOut, Trash2, AlertTriangle
+  Trash2, AlertTriangle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { WorkspaceShell } from '../../components/Layout/WorkspaceShell';
 
 const STATUS_COLORS: Record<string, string> = {
   ACTIVE:   'rd-badge--active',
@@ -18,12 +20,11 @@ const STATUS_COLORS: Record<string, string> = {
 export default function RecruiterDashboard() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading]   = useState(true);
-  const [menuOpen, setMenuOpen] = useState(false);
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
   const navigate  = useNavigate();
-  const { user, logout } = useAuthStore();
+  const { user, logout, updateUser } = useAuthStore();
 
   useEffect(() => { loadProjects(); }, []);
 
@@ -53,57 +54,40 @@ export default function RecruiterDashboard() {
     }
   };
 
-  const initials = user
-    ? (user as any).name?.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2) || 'R'
-    : 'R';
+  const userName = user?.name || 'Recruiter';
+  const userEmail = user ? ('companyEmail' in user ? user.companyEmail : user.email) : '';
+  const initials = userName.split(' ').map((name) => name[0]).join('').toUpperCase().slice(0, 2) || 'R';
 
   return (
-    <div className="rd-page">
-      {/* ── Navbar ── */}
-      <header className="rd-nav">
-        <div className="rd-nav-inner">
-          {/* Brand */}
-          <button className="rd-brand" onClick={() => navigate('/')}>
-            <div className="rd-brand-icon"><Code2 size={18} /></div>
-            <span className="rd-brand-text">mutex</span>
-            <span className="rd-brand-badge">Recruiter</span>
-          </button>
-
-          {/* Right */}
-          <div className="rd-nav-right">
-            <button className="rd-icon-btn" title="Notifications"><Bell size={18} /></button>
-            <div className="rd-avatar-wrap">
-              <button className="rd-avatar" onClick={() => setMenuOpen(v => !v)}>{initials}</button>
-              {menuOpen && (
-                <div className="rd-dropdown">
-                  <div className="rd-dropdown-header">
-                    <div className="rd-dropdown-name">{(user as any)?.name || 'Recruiter'}</div>
-                    <div className="rd-dropdown-email">{(user as any)?.email || (user as any)?.companyEmail || ''}</div>
-                  </div>
-                  <div className="rd-dropdown-divider" />
-                  <button className="rd-dropdown-item rd-dropdown-item--danger"
-                    onClick={() => { logout(); navigate('/'); }}>
-                    <LogOut size={14} /> Sign Out
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <div className="rd-body">
-        {/* ── Sidebar ── */}
-        <aside className="rd-sidebar">
-          <nav className="rd-sidebar-nav">
-            <div className="rd-sidebar-section-label">Workspace</div>
-            <button className="rd-sidebar-item rd-sidebar-item--active">
-              <Code2 size={16} /> Projects
-            </button>
-          </nav>
-        </aside>
-
-        {/* ── Main ── */}
+    <WorkspaceShell
+      eyebrow="Recruiter workspace"
+      title="Projects"
+      userName={userName}
+      userDetail={userEmail}
+      initials={initials}
+      onBrandClick={() => navigate('/')}
+      onLogout={() => { logout(); navigate('/'); }}
+      profileLabel="Recruiter account"
+      onUpdateProfile={async (name) => {
+        const updated = await authService.updateProfile(name);
+        updateUser(updated);
+        toast.success('Profile updated');
+      }}
+      navigation={[
+        {
+          label: 'Workspace',
+          items: [
+            { id: 'projects', label: 'Projects', icon: Code2, active: true, badge: projects.length, onClick: () => navigate('/recruiter') },
+          ],
+        },
+      ]}
+      showNotifications
+      topbarActions={(
+        <button className="rd-create-btn" onClick={() => navigate('/recruiter/projects/new/settings')}>
+          <Plus size={16} /> New Project
+        </button>
+      )}
+    >
         <main className="rd-main">
           {/* Header row */}
           <div className="rd-main-header">
@@ -111,9 +95,6 @@ export default function RecruiterDashboard() {
               <h1 className="rd-main-title">Projects</h1>
               <p className="rd-main-sub">Create and manage coding assessments for candidates.</p>
             </div>
-            <button className="rd-create-btn" onClick={() => navigate('/recruiter/projects/new/settings')}>
-              <Plus size={16} /> New Project
-            </button>
           </div>
 
           {/* Stats bar */}
@@ -200,10 +181,6 @@ export default function RecruiterDashboard() {
             )}
           </div>
         </main>
-      </div>
-
-      {/* Close dropdown on outside click */}
-      {menuOpen && <div className="rd-backdrop" onClick={() => setMenuOpen(false)} />}
 
       {/* ── Delete Confirmation Modal ── */}
       {deleteTarget && (
@@ -258,6 +235,6 @@ export default function RecruiterDashboard() {
           </div>
         </div>
       )}
-    </div>
+    </WorkspaceShell>
   );
 }

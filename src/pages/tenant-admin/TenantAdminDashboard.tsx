@@ -2,12 +2,13 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { tenantAdminService, type Recruiter, type TenantAdminProfile } from '../../services/tenantAdminService';
 import { useAuthStore } from '../../store/authStore';
-import { Building2, Mail, Plus, Trash2, User, UserCheck, X, LogOut } from 'lucide-react';
+import { Building2, Mail, Plus, Trash2, User, UserCheck, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { WorkspaceShell } from '../../components/Layout/WorkspaceShell';
 
 export default function TenantAdminDashboard() {
   const navigate = useNavigate();
-  const { logout } = useAuthStore();
+  const { logout, updateUser } = useAuthStore();
   
   const [profile, setProfile] = useState<TenantAdminProfile | null>(null);
   const [recruiters, setRecruiters] = useState<Recruiter[]>([]);
@@ -72,29 +73,35 @@ export default function TenantAdminDashboard() {
   }
 
   return (
-    <div className="ad-page">
-      <header className="ad-nav">
-        <div className="ad-nav-inner">
-          <div className="ad-brand" style={{display: 'flex', alignItems: 'center', gap: 12}}>
-            {profile?.companyLogoKey ? (
-              <img src={`/api/public/${profile.companyLogoKey}`} alt={profile.companyName} style={{width: 32, height: 32, borderRadius: 6, objectFit: 'cover'}} />
-            ) : (
-              <Building2 size={24} />
-            )}
-            <span className="ad-brand-text">{profile?.companyName}</span>
-            <span className="ad-brand-chip">Admin</span>
-          </div>
-          <div className="ad-nav-actions">
-            <button className="ad-create-btn" onClick={() => setShowAddRecruiter(true)}>
-              <Plus size={15} /> Add Recruiter
-            </button>
-            <button className="ad-logout-btn" onClick={() => { logout(); navigate('/login'); }} title="Sign out">
-              <LogOut size={15} />
-            </button>
-          </div>
-        </div>
-      </header>
-
+    <WorkspaceShell
+      eyebrow="Organization workspace"
+      title="Recruiter accounts"
+      userName={profile?.name || profile?.companyName || 'Tenant admin'}
+      userDetail={profile?.email}
+      initials={(profile?.name || profile?.companyName || 'TA').split(' ').map(part => part[0]).join('').slice(0, 2).toUpperCase()}
+      onBrandClick={() => navigate('/')}
+      onLogout={() => { logout(); navigate('/login'); }}
+      profileLabel="Tenant administrator"
+      onUpdateProfile={async (name) => {
+        const updated = await tenantAdminService.updateProfile(name);
+        setProfile(updated);
+        updateUser({ name });
+        toast.success('Profile updated');
+      }}
+      navigation={[
+        {
+          label: 'Manage',
+          items: [
+            { id: 'recruiters', label: 'Recruiters', icon: Building2, active: true, badge: recruiters.length, onClick: () => navigate('/tenant-admin') },
+          ],
+        },
+      ]}
+      topbarActions={(
+        <button className="ad-create-btn" onClick={() => setShowAddRecruiter(true)}>
+          <Plus size={15} /> Add Recruiter
+        </button>
+      )}
+    >
       <div className="ad-body">
         <div className="ad-table-wrap">
           <div className="ad-table-header">
@@ -166,6 +173,6 @@ export default function TenantAdminDashboard() {
           </div>
         </div>
       )}
-    </div>
+    </WorkspaceShell>
   );
 }

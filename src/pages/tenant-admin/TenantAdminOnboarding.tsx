@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { tenantAdminService } from '../../services/tenantAdminService';
-import { Code2, Lock, Eye, EyeOff } from 'lucide-react';
+import { Code2, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function TenantAdminOnboarding() {
