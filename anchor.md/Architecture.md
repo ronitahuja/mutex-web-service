@@ -91,6 +91,12 @@ npm run dev
 - Mounts `<App />` into `#root`.
 - Wraps the app in React `StrictMode`.
 
+`index.html`:
+
+- Sets the browser/document title and installed-web-app name to `Mutex`.
+- Uses `src/assets/logo.png` for the PNG favicon and Apple touch icon.
+- Keeps the browser theme color aligned with primary Mutex orange `#f97316`.
+
 `src/App.tsx`:
 
 - Creates one `QueryClient` with `refetchOnWindowFocus: false` and query retry count `1`.
@@ -132,8 +138,9 @@ npm run dev
 ```text
 src/
 ├── assets/
-│   └── static image assets used by marketing/auth content
+│   └── logo.png                 canonical Mutex product mark and favicon source
 ├── components/
+│   ├── BrandLogo.tsx            shared renderer for the canonical product mark
 │   ├── Layout/
 │   │   ├── Navbar.tsx
 │   │   ├── ProtectedRoute.tsx
@@ -256,6 +263,15 @@ Non-responsibilities:
 - It does not choose role navigation.
 - It does not update email/password.
 - It must not grow fake account settings or role labels beneath the brand.
+
+## Brand Asset Architecture
+
+- `src/assets/logo.png` is the canonical checked-in Mutex mark. It is a 1024×1024 RGBA PNG supplied by the user.
+- `src/components/BrandLogo.tsx` is the single React rendering boundary for that image. It imports the Vite-managed asset, supplies decorative empty alternative text when adjacent to the visible `mutex` wordmark, disables dragging, and applies `.mutex-brand-logo`.
+- Active product-brand locations use `BrandLogo`: landing header/footer, public login, practice signup, tenant onboarding/invalid-link state, admin login, shared authenticated workspace shell, legacy shared navbar, and the IDE top bar.
+- Feature icons such as Problems, project details, editor tools, and the “VS Code Editor” feature continue using Lucide icons; a feature `Code2` icon is not the product logo.
+- `index.html` refers to `/src/assets/logo.png`; Vite processes and fingerprints the asset in production output.
+- Browser metadata uses `Mutex` while the visual wordmark intentionally remains lowercase `mutex` as part of the established identity.
 
 ## State Ownership
 
@@ -473,8 +489,9 @@ These are known facts, not approved patterns:
 
 ## Static Assets
 
-- `public/favicon.svg`, `public/icons.svg`, `public/test-explorer.html` are served directly by Vite.
-- `src/assets/hero.png` and other imported assets are bundled.
+- `src/assets/logo.png` is bundled for React use and processed from `index.html` for favicon/touch-icon use.
+- `public/favicon.svg` remains a legacy public file but is no longer referenced by `index.html`; do not switch back accidentally.
+- `public/icons.svg` and `public/test-explorer.html` are served directly by Vite for their existing purposes.
 - Tenant logos are backend-served assets; do not expose local filesystem paths in UI code.
 
 ## Verification Baseline

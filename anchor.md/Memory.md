@@ -26,6 +26,7 @@
 
 - `anchor.md/Design.md` is the canonical visual manual and must be read completely before any layout/style task.
 - Mutex dashboard identity: orange primary/brand (`#f97316`, `#ea580c`), charcoal sidebar (`#111827`), light gray canvas (`#f7f8fa`), white surfaces, gray borders, dark neutral text.
+- Canonical product mark is `src/assets/logo.png`; render it through `components/BrandLogo.tsx`. Browser title/application name is `Mutex`, and favicon/Apple touch icon use the same PNG.
 - Primary actions stay orange for every role. Red is destructive/error only; green is success/status only; amber is warning/status only; existing admin purple and IDE blue remain local semantic exceptions.
 - The dashboard is light with a dark sidebar. The IDE is a separate VS Code-like dark workspace and must not be used as the dashboard theme.
 - Referencing another product authorizes only the requested structural inspiration. Do not copy its color scheme, fonts, assets, theme behavior, or component identity.
@@ -109,6 +110,9 @@ npm run dev
 - Added learner/recruiter and tenant-admin backend profile endpoints; admin uses its existing update endpoint.
 - Expanded frontend `Design.md` into a detailed visual system manual.
 - Expanded all anchor files into detailed operating documentation based on direct code audit.
+- Replaced product-brand `Code2` placeholders with the user-supplied `logo.png` across landing, login/signup, onboarding, admin, authenticated shell, shared navbar, and IDE locations while retaining Lucide code icons for feature semantics.
+- Changed the browser title from the placeholder `frontend` to `Mutex`; favicon and Apple touch icon now use the canonical PNG, with orange browser theme metadata.
+- Centralized React logo output in `BrandLogo.tsx` so future pages do not drift to other marks.
 
 ## Current Verification Baseline
 

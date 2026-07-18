@@ -115,6 +115,8 @@ Delivered:
 - Centralis-inspired arrangement only; Mutex theme preserved.
 - Duplicate workspace card removed.
 - Functional account menu, edit-profile dialog, and role logout.
+- Canonical user-supplied Mutex PNG rendered through one shared component across dashboard/public/admin/onboarding/IDE brand locations.
+- Browser title/application name set to `Mutex`; canonical PNG used for favicon and Apple touch icon.
 - Comprehensive visual handoff in Design.md.
 
 ### Phase 8 — Screen proctoring and monitoring — IN PROGRESS
@@ -169,6 +171,7 @@ Required to complete:
 - `COMPLETED`: two-terminal full-stack startup contract.
 - `COMPLETED`: anchor documentation expanded for future sessions.
 - `COMPLETED`: shared workspace shell/account controls.
+- `COMPLETED`: canonical logo, favicon, and `Mutex` browser identity adoption.
 - `BLOCKED/DEBT`: consolidate all API origins.
 - `BLOCKED/DEBT`: reconcile frontend/backend endpoint drift.
 - `BLOCKED/DEBT`: apply non-admin route guards.

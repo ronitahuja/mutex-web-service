@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation } from '@tanstack/react-query';
-import { Code2, Files, Send, Bot, TerminalSquare, X, MonitorPlay } from 'lucide-react';
+import { Files, Send, Bot, TerminalSquare, X, MonitorPlay } from 'lucide-react';
 import { projectService } from '../../../services/projectService';
 import { useEditorStore } from '../../../store/editorStore';
 import { useTimerStore } from '../../../store/timerStore';
@@ -17,6 +17,7 @@ import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
 import toast from 'react-hot-toast';
 import CandidateChat from '../../../components/chat/CandidateChat';
+import { BrandLogo } from '../../../components/BrandLogo';
 
 // No mock projects. Fallback handled by UI state.
 
@@ -214,7 +215,7 @@ export const EditorPage: React.FC = () => {
       <div className="vscode-topbar">
         <div className="vscode-topbar-left">
           <button className="vscode-brand" onClick={() => navigate('/practice')} title="Back to dashboard">
-            <Code2 size={16} />
+            <BrandLogo className="vscode-brand-logo" />
             <span className="vscode-brand-text">mutex</span>
           </button>
           <span className="vscode-topbar-sep">/</span>
@@ -431,4 +432,3 @@ export const EditorPage: React.FC = () => {
     </div>
   );
 };
-

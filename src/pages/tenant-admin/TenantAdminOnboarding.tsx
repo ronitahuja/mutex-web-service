@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { tenantAdminService } from '../../services/tenantAdminService';
-import { Code2, Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff } from 'lucide-react';
+import { BrandLogo } from '../../components/BrandLogo';
 import toast from 'react-hot-toast';
 
 export default function TenantAdminOnboarding() {
@@ -21,7 +22,7 @@ export default function TenantAdminOnboarding() {
         <div className="login-left">
           <div className="login-left-inner">
             <Link to="/" className="login-brand">
-              <div className="login-brand-icon"><Code2 size={22} /></div>
+              <div className="login-brand-icon"><BrandLogo /></div>
               <span className="login-brand-text">mutex</span>
             </Link>
             <div className="login-left-headline">
@@ -73,7 +74,7 @@ export default function TenantAdminOnboarding() {
       <div className="login-left">
         <div className="login-left-inner">
           <Link to="/" className="login-brand">
-            <div className="login-brand-icon"><Code2 size={22} /></div>
+            <div className="login-brand-icon"><BrandLogo /></div>
             <span className="login-brand-text">mutex</span>
           </Link>
           <div className="login-left-headline">

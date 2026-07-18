@@ -7,6 +7,8 @@
 - `src/components.css` is the implementation source of truth for shared visual styles and feature-specific CSS.
 - `tailwind.config.js` uses Tailwind's default palette with no custom theme extension.
 - `src/components/Layout/WorkspaceShell.tsx` defines the authenticated dashboard hierarchy and account interaction.
+- `src/assets/logo.png` is the canonical product mark; `src/components/BrandLogo.tsx` is the canonical React renderer.
+- `index.html` owns browser name/favicon metadata and must remain aligned with the same asset and product name.
 - This document records the stable design intent. If implementation and documentation intentionally change, update both in the same task.
 
 ## Brand and Theme Identity
@@ -123,7 +125,7 @@
 
 ### Shell micro-specification
 
-- Brand control is a semantic home button: 19px code icon in a 32px square, 9px icon/text gap, 9px mark radius, orange `135deg` gradient, and lowercase 18px/800 wordmark with `-.02em` tracking.
+- Brand control is a semantic home button: canonical PNG in a 32px square, 9px icon/text gap, 9px mark radius, orange fallback background, and lowercase 18px/800 wordmark with `-.02em` tracking.
 - Navigation group labels are 10px bold uppercase with restrained tracking and muted gray. Navigation rows use 13px text, 8px radius, and 14px horizontal padding.
 - Active navigation uses light orange text plus a 3px × 20px orange indicator at the sidebar's left content edge; optional counts use compact neutral pill badges.
 - Sidebar footer identity uses a 34px circular orange-gradient initials avatar, a 12px single-line name, a 10.5px single-line email, and a 32px icon-only sign-out control.
@@ -226,10 +228,18 @@
 
 ## Brand Assets and Initials
 
-- The authenticated shell currently renders its Mutex mark from the Lucide `Code2` icon plus the text wordmark; do not replace it with an unrelated logo asset during arrangement-only work.
+- Canonical brand image: `src/assets/logo.png`, 1024×1024 RGBA PNG. Do not redraw, recolor, substitute, or distort it during unrelated work.
+- Canonical renderer: `src/components/BrandLogo.tsx`. Reuse it for React brand locations instead of repeating image imports/markup.
+- Canonical browser identity: document/application title `Mutex`; PNG favicon and Apple touch icon both use `src/assets/logo.png`; browser theme color remains `#f97316`.
+- Active brand placements are landing navigation/footer, public role login, practice signup, tenant onboarding and invalid-link view, platform-admin login, authenticated workspace sidebar, shared navbar, and IDE top bar.
+- The image fills its square wrapper with `object-fit: cover`, inherits wrapper radius, is non-draggable, and is decorative (`alt=""`) whenever the visible wordmark supplies the accessible name.
+- Standard sizes: 36px landing/main-navigation mark, 22px landing-footer mark, 40px split-auth mark, 36px signup/admin/legacy-navbar mark, 32px shared-workspace mark, and 16px IDE mark.
+- Brand wrappers clip overflow and preserve their established radius. The supplied image already contains the Mutex orange/glow treatment; do not place another icon over it.
+- Visible brand wordmark remains lowercase `mutex`; browser/tab/product metadata uses title case `Mutex`.
+- Lucide `Code2` remains valid for coding/project feature semantics, but it must not be used as a substitute product logo.
 - User identity uses generated initials, not uploaded profile photography. Derive stable uppercase initials from the display name with a safe fallback, and keep the same initials in sidebar, top bar, menu, and profile dialog.
 - Tenant logos are organization data served by the backend; preserve aspect ratio, constrain dimensions, provide a fallback, and never expose a host filesystem path.
-- Existing standalone asset files are not automatically the global brand source. Confirm actual imports/usages before deleting, renaming, or adopting an asset.
+- `public/favicon.svg` is legacy and intentionally not referenced. Confirm imports/usages before deleting legacy assets in a separate cleanup.
 
 ## UI Component Strategy
 

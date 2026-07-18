@@ -212,11 +212,14 @@ Mutex is a B2B/B2C coding-practice and technical-interview platform centered on 
 ## Visual and Interaction Requirements
 
 - Full requirements are mandatory in `Design.md`.
+- Product identity uses the supplied canonical `src/assets/logo.png` everywhere a Mutex brand mark is shown. Browser/tab/application name is `Mutex`, and favicon/touch icon use that same image.
+- Visible wordmark remains lowercase `mutex`; title-case `Mutex` is used in browser metadata and prose. Feature coding icons must not be mistaken for or substituted as the product logo.
 - Dashboard theme: orange brand/actions, charcoal sidebar, light gray canvas, white surfaces, neutral typography/borders.
 - IDE remains a separate dark VS Code-like workspace.
 - Primary actions remain orange.
 - Standard dashboards share fixed-sidebar/sticky-topbar shell and responsive drawer.
 - No duplicate role/workspace card below logo.
+- Brand asset preserves square aspect ratio, established wrapper sizes/radii, and accessible adjacent wordmark/link labels across public, authenticated, admin, onboarding, and IDE surfaces.
 - Public/auth and dense specialized workspaces may retain purpose-built layouts.
 - Loading, empty, success, error, disabled, read-only, hover, focus, and destructive states must be designed explicitly.
 

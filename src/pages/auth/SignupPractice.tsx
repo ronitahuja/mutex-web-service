@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Code2, Eye, EyeOff, ChevronRight, ChevronLeft } from 'lucide-react';
+import { Eye, EyeOff, ChevronRight, ChevronLeft } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { OtpModal } from '../../components/OtpModal';
+import { BrandLogo } from '../../components/BrandLogo';
 import { authService } from '../../services/authService';
 import { useAuthStore } from '../../store/authStore';
 
@@ -123,7 +124,7 @@ export const SignupPractice: React.FC = () => {
       <div className="auth-container auth-container-centered">
         <div className="auth-card auth-card-wide">
           <Link to="/" className="auth-logo">
-            <div className="auth-logo-icon"><Code2 size={20} /></div>
+            <div className="auth-logo-icon"><BrandLogo /></div>
             <span className="auth-logo-text">mutex</span>
           </Link>
 

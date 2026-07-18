@@ -1,8 +1,9 @@
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LogOut, User, Code2 } from 'lucide-react';
+import { LogOut, User } from 'lucide-react';
 import { useAuthStore } from '../../store/authStore';
 import type { PracticeUser, RecruiterUser } from '../../types';
+import { BrandLogo } from '../BrandLogo';
 
 export const Navbar: React.FC = () => {
   const { user, logout, isAuthenticated } = useAuthStore();
@@ -25,7 +26,7 @@ export const Navbar: React.FC = () => {
       <div className="navbar-inner">
         <Link to="/" className="navbar-brand" aria-label="Mutex home">
           <div className="navbar-logo">
-            <Code2 size={20} />
+            <BrandLogo />
           </div>
           <span className="navbar-brand-name">mutex</span>
         </Link>

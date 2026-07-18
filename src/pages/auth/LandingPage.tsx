@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Code2, Briefcase, Terminal, Users, ArrowRight, Zap, Shield, BarChart3 } from 'lucide-react';
+import { BrandLogo } from '../../components/BrandLogo';
 
 export const LandingPage: React.FC = () => {
   const navigate = useNavigate();
@@ -10,8 +11,8 @@ export const LandingPage: React.FC = () => {
       {/* Navbar */}
       <nav className="w-full bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between shadow-sm sticky top-0 z-50">
         <div className="flex items-center gap-2 cursor-pointer" onClick={() => navigate('/')}>
-          <div className="bg-orange-500 text-white p-1.5 rounded-lg">
-            <Code2 size={24} strokeWidth={2.5} />
+          <div className="landing-brand-mark">
+            <BrandLogo />
           </div>
           <span className="text-xl font-bold tracking-tight text-gray-900">mutex</span>
         </div>
@@ -185,7 +186,7 @@ export const LandingPage: React.FC = () => {
       <footer className="w-full bg-white border-t border-gray-200 py-10 mt-auto">
         <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between text-gray-500">
           <div className="flex items-center gap-2 mb-4 md:mb-0 text-gray-900">
-            <Code2 size={20} className="text-orange-500" />
+            <span className="landing-brand-mark landing-brand-mark--footer"><BrandLogo /></span>
             <span className="font-bold tracking-tight">mutex</span>
           </div>
           <p className="text-sm">The next-gen coding interview platform</p>

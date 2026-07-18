@@ -101,6 +101,12 @@
 - Use Lucide icons.
 - Preserve existing typography, spacing, radii, borders, shadows, and motion.
 - Arrangement-only changes preserve theme and page behavior.
+- `src/assets/logo.png` is the canonical Mutex product mark; render it through `BrandLogo.tsx` in React brand locations.
+- Keep document/application title `Mutex`, favicon and Apple touch icon on the canonical PNG, and browser theme color on Mutex orange.
+- Preserve lowercase visible `mutex` wordmark and title-case browser/product metadata.
+- Do not replace the product mark with Lucide `Code2`; reserve that icon for coding/project feature semantics.
+- Do not distort, recolor, redraw, stretch, or layer another symbol over the supplied logo.
+- Do not delete legacy asset files merely because they are no longer referenced unless cleanup is explicitly in scope.
 - Do not copy Centralis or any reference site's visual identity.
 - Dark mode/theming requires an explicit product task.
 

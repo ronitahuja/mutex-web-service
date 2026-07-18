@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Bell, ChevronDown, Code2, LogOut, Menu, Pencil, UserRound, X } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Menu, Pencil, UserRound, X } from 'lucide-react';
+import { BrandLogo } from '../BrandLogo';
 
 export interface WorkspaceNavItem {
   id: string;
@@ -133,7 +134,7 @@ export function WorkspaceShell({
       <aside className={`mw-sidebar${sidebarOpen ? ' mw-sidebar--open' : ''}`}>
         <div className="mw-sidebar-head">
           <button type="button" className="mw-brand" onClick={onBrandClick} aria-label="Mutex home">
-            <span className="mw-brand-mark"><Code2 size={19} /></span>
+            <span className="mw-brand-mark"><BrandLogo /></span>
             <span className="mw-brand-name">mutex</span>
           </button>
           <button

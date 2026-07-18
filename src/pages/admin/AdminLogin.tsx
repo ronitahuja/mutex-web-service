@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Code2, Eye, EyeOff, ShieldCheck } from 'lucide-react';
+import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { adminAuthService } from '../../services/adminAuthService';
 import { useAdminStore } from '../../store/adminAuthStore';
+import { BrandLogo } from '../../components/BrandLogo';
 import toast from 'react-hot-toast';
 
 export default function AdminLogin() {
@@ -37,7 +38,7 @@ export default function AdminLogin() {
       <div className="adl-left">
         <div className="adl-left-inner">
           <div className="adl-brand">
-            <div className="adl-brand-icon"><Code2 size={22} /></div>
+            <div className="adl-brand-icon"><BrandLogo /></div>
             <span className="adl-brand-text">mutex</span>
           </div>
           <div className="adl-left-content">
