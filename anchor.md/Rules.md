@@ -1,92 +1,202 @@
-# Development Rules
+# Frontend Development Rules
 
-## Approved Dependencies
-- React 19.2.6
-- TypeScript 6.0.2
-- Vite 8.0.12 (@vitejs/plugin-react 6.0.1)
-- TailwindCSS 3.4.19 (PostCSS 8.5.15, Autoprefixer 10.5.0)
-- Zustand 5.0.14
-- React Router DOM 7.16.0
-- TanStack React Query 5.100.14
-- Axios 1.16.1
-- Monaco Editor (@monaco-editor/react 4.7.0)
-- xterm 5.3.0 (+ xterm-addon-fit, xterm-addon-web-links)
-- lucide-react 1.17.0
-- react-hot-toast 2.6.0
-- react-markdown 10.1.0
-- ws 8.21.0
-- jszip 3.10.1
-- date-fns 4.4.0
-- jsonwebtoken 9.0.3
-- ESLint 10.3.0
+> **Mandatory:** These rules apply to every frontend task. User instructions define desired scope; these rules preserve established architecture, design, security, and handoff quality. If a rule must change, update this file deliberately and explain why.
 
-## Styling Rules
-- Use Tailwind utility classes.
-- For reusable patterns, add to `components.css` `@layer components`.
-- Never use inline styles or CSS-in-JS.
-- Preserve the Mutex theme when using another repository as a layout reference; structure may be adapted, but colors, typography, assets, and theme behavior must not be copied unless explicitly requested.
+## 1. Session Startup and Scope
 
-## Component Rules
+- Read all files under `anchor.md/` before acting.
+- Read sibling backend anchors for API/runtime/full-stack tasks.
+- Inspect `git status` before editing; preserve unrelated/user-owned changes.
+- Make the smallest coherent change that completes the request.
+- Do not turn an arrangement request into a visual redesign.
+- Do not implement planned roadmap items without a user request.
+- Do not create fake actions/routes/APIs to make UI appear complete.
+
+## 2. Approved Technology
+
+- React, React DOM, TypeScript, Vite.
+- React Router DOM.
+- TanStack React Query.
+- Zustand.
+- Axios.
+- Tailwind CSS/PostCSS/Autoprefixer.
+- Monaco Editor.
+- xterm and existing addons.
+- Lucide React.
+- React Hot Toast.
+- React Markdown.
+- JSZip/date-fns/jsonwebtoken only where current code requires them.
+- Browser WebSocket/WebRTC/EventSource/Fetch APIs.
+
+- Do not add shadcn, MUI, Ant Design, another state manager, CSS-in-JS system, component framework, or new dependency without explicit approval and justification.
+
+## 3. Repository and File Organization
+
+- Pages stay grouped by role/domain under `src/pages`.
+- Shared reusable components belong under `src/components`; primitive controls under `src/components/ui`.
+- API calls belong in `src/services`, never directly in page components except existing real-time/manual-fetch debt being deliberately refactored.
+- Shared client state belongs in Zustand only when cross-component/persistent ownership is justified.
+- Server state belongs in React Query where practical.
+- Types belong in `src/types` or next to a tightly scoped service/component when not globally shared.
+- Reusable visual patterns belong in `components.css`; avoid adding more inline styles.
+
+## 4. TypeScript and React
+
 - Functional components only.
-- TypeScript interfaces for all props.
-- Use `lucide-react` for icons.
+- Define typed props/interfaces.
+- Avoid new `any`; use unknown plus narrowing or exact response types.
+- Do not suppress compiler/lint errors without a documented reason.
+- Keep hook dependencies correct; do not rely on stale closures.
+- Cleanup event listeners, timers, EventSource, WebSocket, WebRTC, MediaRecorder, terminal, Fetch abort controllers, and subscriptions.
+- Avoid state duplication and derived-state drift.
+- Keep large features decomposed when touching them substantially, but do not refactor unrelated code.
 
-## State Management
-- **Zustand** for global client state.
-- **React Query** for server state.
-- Local `useState` for component state.
+## 5. Routing and Navigation
 
-## API Rules
-- All API calls go through the `services/` layer using the shared Axios instance.
-- Never call axios directly from components.
-- New REST, SSE, preview, and WebSocket code must derive its backend origin from shared configuration; do not add new hardcoded `localhost` URLs.
-- The standard local backend origin is `http://localhost:8080`.
-- Treat the existing hardcoded URL in `adminAuthService.ts` as known debt to fix in a dedicated task, not a pattern to copy.
+- Register routes in `App.tsx` before linking/navigating to them.
+- Use `ProtectedRoute`/`AdminProtectedRoute` for protected UX, while preserving backend authorization.
+- Enforce role-aware redirection for wrong-role sessions.
+- Unknown paths redirect safely.
+- No dead menu items or placeholder destinations.
+- Preserve specialized full-screen layouts for IDE/settings/editor pages unless explicitly redesigned.
 
-## Auth Rules
-- Always check auth state via `useAuthStore`.
-- Protected routes must use `ProtectedRoute` or `AdminProtectedRoute` wrappers.
-- Persist learner/recruiter/tenant-admin identity changes back into `authStore`; persist platform-admin identity changes into `adminAuthStore` so shell identity remains current.
+## 6. Authentication and Client Security
 
-## Naming Conventions
-- PascalCase for components.
-- camelCase for hooks/services/stores.
-- kebab-case for CSS classes.
+- Ordinary JWT state uses `authStore`; admin JWT state uses `adminAuthStore`.
+- Never mix admin and ordinary tokens.
+- Main API calls use shared `api.ts`; admin calls use admin client until an intentional consolidation.
+- Never log/render tokens, passwords, OTPs, API keys, secrets, or `.env` values.
+- Do not store additional sensitive data in localStorage.
+- On logout/401, clear the correct store/direct token key and redirect correctly.
+- Frontend guards are not security boundaries; backend must enforce role and ownership.
+- Email/password updates require a verified security flow; current profile dialog is name-only.
 
-## File Organization
-- Pages grouped by domain (in `pages/`).
-- Components split between shared (`components/`) and feature-specific (colocated in `pages/`).
-- Authenticated management dashboards must reuse `components/Layout/WorkspaceShell.tsx` for sidebar/top-bar/content arrangement.
+## 7. API Contract Rules
 
-## Layout Scope Rules
+- Before changing a service, inspect matching backend controller, method, DTO, security matcher, response envelope, and ownership logic.
+- Match HTTP method, exact path, path/query parameter names, JSON/form-data shape, content type, and wrapped/raw response.
+- Use the shared Axios origin (`VITE_API_BASE_URL` fallback) for new ordinary REST calls.
+- Do not copy the hardcoded admin origin; fix it only as a coordinated task.
+- Use `encodeURIComponent` for user-controlled path/query values such as email/file path.
+- Keep upload endpoints as FormData with correct field names.
+- Do not hallucinate endpoints. Known service drift must be fixed across both repositories.
+- Errors shown to users must be actionable and must not expose internal stack/infrastructure details.
 
-- Use `WorkspaceShell` for standard authenticated dashboards and management views.
-- Keep public landing/authentication flows and dense full-screen workspaces outside the shell unless a task explicitly redesigns those flows.
-- Put role navigation in shell navigation sections and the primary current-page action in `topbarActions`.
-- Keep the shared sidebar ordered as brand → navigation → user profile. Do not add a redundant role/workspace card beneath the Mutex logo.
-- Do not create fake navigation destinations. Sidebar items must either switch existing local page state or navigate to a valid route.
-- Preserve existing page content components and behavior when changing arrangement only.
-- Keep the top-right account trigger functional for every shell consumer. Edit profile must call a real service-layer API, and Sign out must use the owning role's logout behavior.
-- Do not make login email editable inside the display-name dialog or add non-functional account-menu destinations.
+## 8. Server State and Mutations
 
-## Local Full-Stack Rules
+- Use stable React Query keys.
+- Invalidate/refetch relevant queries after mutation.
+- Disable repeated submission while mutation is active.
+- Prefer optimistic updates only when rollback behavior is defined.
+- Maintain explicit loading, empty, error, success, and stale/reconnect states.
+- Avoid swallowing errors into empty arrays unless the UX deliberately distinguishes unavailable from truly empty.
 
-- Start the sibling backend first with `../mutex-backend-service/run.sh`, then start this service with `npm run dev`.
-- Do not add Docker Compose files or Redis/Kafka/ZooKeeper lifecycle logic to the frontend repository; infrastructure belongs to the backend.
-- Keep local frontend integrations compatible with backend port `8080` unless the task explicitly updates and verifies every consumer.
-- When the frontend cannot reach the backend, inspect backend availability before changing URLs, Vite configuration, or application code.
-- Never stop an unidentified process merely because it occupies a development port.
+## 9. Visual Design (Non-Negotiable)
 
-## Session and Verification Rules
+- Read and follow `Design.md` completely.
+- Mutex orange is the only primary brand/action color.
+- Dashboard sidebar remains charcoal; canvas remains light; cards/menus/dialogs remain white with gray borders.
+- IDE remains its separate VS Code-like dark workspace.
+- Primary buttons stay orange. Red=destructive/error, green=success, amber=warning.
+- Use Lucide icons.
+- Preserve existing typography, spacing, radii, borders, shadows, and motion.
+- Arrangement-only changes preserve theme and page behavior.
+- Do not copy Centralis or any reference site's visual identity.
+- Dark mode/theming requires an explicit product task.
 
-- At the beginning of a frontend task, read all files in `anchor.md/`, inspect `git status`, and preserve unrelated working-tree changes.
-- After a completed task, update `anchor.md/Memory.md` and any affected architecture, design, PRD, phase, or rule document.
-- Run the narrowest relevant checks during implementation; use `npm run build` for cross-cutting TypeScript or configuration changes and `npm run lint` when lint scope is relevant.
-- For backend-connected changes, verify the backend is running locally before concluding the frontend implementation is faulty.
-- Never expose tokens, `.env` values, API keys, database credentials, or user data in documentation, logs, tests, or final summaries.
+## 10. Workspace Shell Rules
 
-## THE DIRECTIVE
-"Never introduce new unapproved libraries or hallucinate APIs; maintain strict consistency with the existing design patterns."
+- Standard authenticated dashboards reuse `WorkspaceShell`.
+- Sidebar order: brand → navigation → profile.
+- Never add a duplicate role/workspace card under the logo.
+- Put role/page context in top-bar eyebrow/title.
+- Put page primary action in `topbarActions`.
+- Keep top-right account trigger working for every role.
+- Edit profile calls real API; sign out calls real role logout.
+- Preserve 980px drawer and 640px compact behavior unless explicitly redesigned and verified across all callers.
+
+## 11. Accessibility and Interaction
+
+- Use semantic button/link/form elements.
+- Provide `aria-label`/title for icon-only controls.
+- Keep visible keyboard focus.
+- Menus expose expanded/menu semantics and close on Escape/outside click.
+- Dialogs expose dialog semantics, labelled title, modal state, Escape/backdrop safety.
+- Do not use color alone for state.
+- Loading/disabled controls must be perceivable and non-interactive.
+- Preserve core actions on mobile.
+
+## 12. Forms and Validation
+
+- Validate required fields before request.
+- Mirror backend validation without pretending client validation is authoritative.
+- Trim user-facing names/text where backend does.
+- Show field/global errors with existing patterns.
+- Preserve password manager/autocomplete semantics.
+- Require confirmation for destructive operations proportional to impact.
+- File inputs restrict accepted type where known and backend still validates.
+
+## 13. Real-Time and Media
+
+- Derive backend origin consistently; use `ws`/`wss` according to page protocol.
+- Do not open duplicate WebSocket/EventSource connections through unstable effects.
+- Cleanup connections and reconnect timers.
+- Avoid unbounded reconnect loops without user-visible state/backoff consideration.
+- WebRTC/media capture requires clear permission/failure handling.
+- Stop media tracks/recorders on cleanup.
+- Never assume WebSocket query token is authenticated without verifying backend handler/security.
+- Never assume the Axios Bearer interceptor applies to native `EventSource`; it does not. Protected SSE needs an explicitly coordinated cookie, short-lived stream ticket, or Fetch-stream transport.
+- Treat terminal, screen-sharing, notification, and preview identifiers as routing data only; the backend must authenticate and authorize the exact project/session.
+
+## 14. Error, Logging, and Privacy
+
+- Use toast for transient user feedback and inline errors for form/dialog-specific failure.
+- Do not show raw stack traces or internal exception text unless sanitized.
+- Avoid production `console.log`; existing diagnostics are debt.
+- Never include real emails, recordings, tokens, credentials, or secret config in docs/tests/screenshots.
+
+## 15. Performance
+
+- Avoid unnecessary rerenders, repeated network calls, large synchronous work on render, and duplicate polling.
+- Prefer route/component lazy loading for dedicated optimization work.
+- Preserve editor/terminal responsiveness.
+- Clean up object URLs/media resources.
+- Bundle size advisory must be reported until resolved.
+
+## 16. Verification
+
+- Run focused checks during implementation.
+- Run `npm run build` for cross-cutting TypeScript/UI/service/config changes.
+- Run focused ESLint for changed files; run full lint when addressing lint baseline.
+- Add/run tests when a test system exists or a task introduces one.
+- For backend-connected changes, verify matching backend compile/tests/endpoints.
+- Run `git diff --check` before commit.
+- Never claim tests/lint passed if they did not.
+
+## 17. Git and Documentation
+
+- Preserve unrelated changes.
+- Do not use destructive Git commands without explicit request.
+- Keep commits service-specific and descriptive.
+- Update affected anchors after every task.
+- Memory must state current progress, next priorities, known issues, and verification.
+- Architecture must match actual code paths/routes/contracts.
+- Design must match actual visual implementation and intent.
+- PRD/Phases must distinguish implemented from planned.
+- Never put secrets or personal data in anchors/commits.
+
+## 18. Absolute Prohibitions
+
+- No fake APIs/routes/actions.
+- No unapproved dependencies.
+- No arbitrary theme/color changes.
+- No primary button color other than orange.
+- No copying another product's visual identity.
+- No token/credential exposure.
+- No frontend ownership of backend infrastructure.
+- No silent port changes.
+- No unrelated process termination.
+- No declaration of completion without proportional verification.
 
 ## Last Updated
 

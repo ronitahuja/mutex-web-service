@@ -1,34 +1,40 @@
-# Frontend Memory
+# Frontend Memory and Session Handoff
 
-> **Critical directive:** Read every file in this `anchor.md/` directory at the start of each frontend session. Use this file as the handoff summary and the other files as the architecture, design, product, roadmap, and rule contracts. After every completed task, update **Current Progress**, **Next Steps**, **Known Issues**, and **Last Updated**, plus any other affected anchor document.
+> **Critical startup directive:** At the beginning of every frontend task, read every file in this `anchor.md/` directory completely, then inspect `git status`. These files work together: Memory is the handoff, Architecture is the code/runtime map, Design is the immutable visual contract, PRD is product scope, Phases is delivery status, and Rules is the operating policy. Never rely on Memory alone for a UI or architecture change.
 
-## Project Context
+## Repository Snapshot
 
-- **Project**: Mutex React web client for the B2B/B2C vibecoding interview platform.
-- **Active branch**: `main`.
-- **Stack**: React 19, TypeScript 6, Vite 8, Tailwind CSS, Zustand, TanStack React Query, Monaco Editor, and xterm.js.
-- **Architecture**: Service-layer API access, Zustand for client state, React Query for server state, JWT persistence, and a VS Code-style interview/editor experience.
+- Repository: `/Users/ronit/Startup/Mutex/mutex-web-service`.
+- Branch: `main`.
+- Product: Mutex browser application for practice users, candidates, recruiters, tenant admins, and platform admins.
+- Stack: React 19, TypeScript 6, Vite 8, React Router 7, TanStack React Query 5, Zustand 5, Axios, Tailwind 3, custom CSS, Monaco, xterm, WebSocket/WebRTC/SSE.
+- Sibling backend: `../mutex-backend-service`.
+- Standard local backend origin: `http://localhost:8080`.
+- Standard local frontend origin: `http://localhost:5173`.
+
+## Mandatory First Actions for Future Work
+
+1. Read all six frontend anchor files.
+2. If work crosses the API/runtime boundary, also read all six backend anchor files.
+3. Run `git status --short` and preserve unrelated/user-owned changes.
+4. Identify whether the request is arrangement-only, visual redesign, functional UI, service/API, or full-stack; do not broaden it silently.
+5. For UI work, inspect `Design.md`, the affected CSS selectors, and the component before editing.
+6. For API work, inspect both the frontend service call and exact backend controller/DTO/security mapping.
+7. After implementation, update every affected anchor file—not only Memory.
 
 ## Mandatory Visual Memory
 
-- Read `anchor.md/Design.md` completely before every UI/layout task; it contains the durable color, typography, spacing, component, responsive, accessibility, and page-shell contract.
-- Preserve the existing Mutex identity unless the user explicitly requests a theme redesign: orange (`#f97316`/`#ea580c`) is the only primary brand/action color, the dashboard sidebar is charcoal (`#111827`), the dashboard canvas is light gray (`#f7f8fa`), and cards/menus/dialogs are white with gray borders.
-- A request to copy or reference another product's arrangement authorizes structure only. It does not authorize copying that product's colors, typography, assets, theme behavior, or components.
-- The IDE is an intentional dark VS Code-like exception and must not be used as the dashboard palette.
-- Primary actions remain orange for every role. Red is destructive/error only, green is success/status only, amber is warning/status only, and existing admin purple/IDE blue accents stay confined to their current semantic areas.
-- The shared dashboard geometry is fixed unless explicitly redesigned: 260px desktop sidebar, 70px sticky top bar, 1500px content maximum, drawer breakpoint at 980px, and compact mobile treatment at 640px.
-- Sidebar order remains Mutex brand → navigation → signed-in profile; never restore the redundant role/workspace card beneath the logo.
-- The top-right initials must remain a functional account menu with real Edit profile and Sign out actions for every dashboard role.
+- `anchor.md/Design.md` is the canonical visual manual and must be read completely before any layout/style task.
+- Mutex dashboard identity: orange primary/brand (`#f97316`, `#ea580c`), charcoal sidebar (`#111827`), light gray canvas (`#f7f8fa`), white surfaces, gray borders, dark neutral text.
+- Primary actions stay orange for every role. Red is destructive/error only; green is success/status only; amber is warning/status only; existing admin purple and IDE blue remain local semantic exceptions.
+- The dashboard is light with a dark sidebar. The IDE is a separate VS Code-like dark workspace and must not be used as the dashboard theme.
+- Referencing another product authorizes only the requested structural inspiration. Do not copy its color scheme, fonts, assets, theme behavior, or component identity.
+- Shared dashboard geometry: 260px fixed desktop sidebar, 70px sticky desktop top bar, 1500px content maximum, drawer at 980px, compact mobile behavior at 640px.
+- Sidebar order: Mutex brand → role navigation → signed-in profile. Never restore a duplicate role/workspace card beneath the logo.
+- Top-right initials must remain a functional account menu with real Edit profile and Sign out actions for all dashboard roles.
+- Arrangement-only requests must preserve theme, page content, wording, and behavior unless the user explicitly expands scope.
 
-## Backend and Local Development Context
-
-- The backend repository is the sibling directory `../mutex-backend-service`.
-- Backend development now uses `../mutex-backend-service/run.sh`: Spring Boot runs locally on the laptop while Redis, Kafka, and ZooKeeper run in Docker.
-- The frontend expects the backend at `http://localhost:8080` by default. Most integrations use `VITE_API_BASE_URL` with that fallback.
-- The backend owns infrastructure startup. Do not add Redis, Kafka, or ZooKeeper startup logic to the frontend service.
-- Keep the normal local backend on port `8080`; changing it requires updating the frontend API/WebSocket configuration, and `src/services/adminAuthService.ts` currently has a hardcoded `http://localhost:8080` base URL.
-
-## Full Local Startup
+## Canonical Local Startup
 
 Terminal 1:
 
@@ -44,40 +50,154 @@ cd /Users/ronit/Startup/Mutex/mutex-web-service
 npm run dev
 ```
 
-- Run `npm install` first only when frontend dependencies are missing or have changed.
-- If the frontend cannot reach the API, confirm the backend is listening on `8080` before editing frontend URLs.
-- If `8080` is occupied, inspect the listener and stop a stale Mutex backend process as appropriate; do not casually move the backend to a different port.
-- Never record credentials or values from either service's `.env` files in anchor documentation.
+- Backend `run.sh` runs Spring Boot locally and starts/reuses Dockerized Redis, Kafka, and ZooKeeper.
+- This frontend owns no infrastructure containers.
+- If `8080` is busy, identify the listener and stop only a confirmed stale Mutex backend. Never change frontend/backend ports merely to avoid diagnosis.
+- Do not read or expose `.env` secret values in docs or output.
 
-## Current Progress
+## Current Implemented Product Areas
 
-- Initial frontend anchor documentation is available for architecture, product, design, phases, and development rules.
-- Local full-stack startup context is now documented: frontend via Vite, backend locally via `run.sh`, and backend infrastructure via Docker.
-- No frontend runtime code was changed as part of the backend startup-workflow task.
-- Refreshed every document under both services' `anchor.md/` directories with current architecture, requirements, rules, roadmap, and startup context.
-- Added `WorkspaceShell.tsx`, based on Centralis's sidebar/topbar/content hierarchy but styled entirely with the existing Mutex dark/gray/orange theme.
-- Migrated the practice, recruiter, tenant-admin, and platform-admin dashboards to the shared responsive shell; public auth pages, onboarding, editor/interview workspaces, and specialized settings/editors were intentionally left structurally unchanged.
-- Removed the redundant role/workspace card beneath the sidebar logo for every role; the top bar remains the single source of page and role context.
-- Converted the top-right initials into a responsive account menu for all four dashboard roles. It shows account identity and role, supports outside-click/Escape dismissal, and provides working Edit profile and Sign out actions.
-- Added the shared edit-profile dialog to `WorkspaceShell`; name changes persist through the correct role API and immediately update the appropriate Zustand/dashboard state. Login email is intentionally read-only.
-- Extended frontend user typing and auth stores for tenant-admin identity plus in-session profile refreshes.
-- Expanded `Design.md` into the canonical visual handoff with exact color roles, typography, spacing, radii, shell measurements, responsive breakpoints, account controls, auth/IDE exceptions, accessibility, and preservation checklist.
-- Verified the arrangement changes with a successful `npm run build`; Vite still reports the existing large-chunk advisory.
+### Public and authentication
 
-## Next Steps
+- Landing page and role entry.
+- Practice signup with email OTP verification/resend.
+- Practice, recruiter, and tenant-admin role-selected login.
+- Candidate project-specific OTP login.
+- Tenant-admin tokenized onboarding/password setup.
+- Separate admin login/store/client.
 
-- Preserve the `VITE_API_BASE_URL` abstraction in new API and WebSocket integrations.
-- Reuse `WorkspaceShell` for new authenticated management dashboards and preserve the layout/theme separation documented in `Design.md`.
-- Keep future account actions real and role-aware; use a dedicated security flow before allowing email or password changes.
-- Consider removing the hardcoded backend URL from `adminAuthService.ts` in a dedicated task.
-- Complete screen-proctoring integration.
+### Practice/candidate
+
+- Template catalog with search/category/language/difficulty filters.
+- Start template attempt or create empty project session.
+- VS Code-like editor with file explorer, Monaco, terminal, preview, readme, AI panel, timer, submission, and chat/capture integrations.
+- Candidate invitation entry and timed session behavior is backend-supported.
+
+### Recruiter
+
+- Owned-project dashboard and delete confirmation.
+- Project configuration, ZIP/file management, test cases, invitations/access, LLM restrictions, recordings, candidate chat, and command approval surfaces.
+
+### Tenant admin
+
+- Tenant profile loading and display-name editing.
+- Tenant-scoped recruiter list/create/remove.
+- Onboarding invite password setup.
+
+### Platform admin
+
+- Protected admin console.
+- Public challenge list/status/delete/edit.
+- Admin account list/create/edit/remove.
+- Tenant-admin list/create/edit with company logo.
+- Template editor for metadata, files, and tests.
+
+### Shared dashboard shell
+
+- Practice, recruiter, tenant-admin, and platform-admin dashboards use `WorkspaceShell`.
+- Responsive sidebar/drawer, sticky top bar, role navigation, top-bar actions, identity footer, account menu, edit-profile dialog, and role-correct logout.
+- Redundant role/workspace card below the logo was intentionally removed.
+
+## Recent Completed Work
+
+- Reworked sibling backend local startup: Spring Boot local, Redis/Kafka/ZooKeeper in Docker.
+- Refreshed both services' anchor documentation for runtime and architecture continuity.
+- Added a Centralis-informed arrangement while retaining the Mutex theme.
+- Added `WorkspaceShell` and migrated all four standard dashboards.
+- Removed the redundant sidebar workspace card for all roles.
+- Added accessible top-right account menu and persisted display-name editing.
+- Added learner/recruiter and tenant-admin backend profile endpoints; admin uses its existing update endpoint.
+- Expanded frontend `Design.md` into a detailed visual system manual.
+- Expanded all anchor files into detailed operating documentation based on direct code audit.
+
+## Current Verification Baseline
+
+- `npm run build`: passes.
+- Latest optimized JavaScript bundle: approximately 942 kB before gzip; Vite emits a chunk-size advisory.
+- Focused ESLint for `WorkspaceShell.tsx`: passes.
+- Full `npm run lint`: not currently a clean baseline due to pre-existing explicit `any` and hook/effect issues in older files.
+- No automated frontend test script is configured.
+- `git diff --check`: required before commit.
+- Backend compile for the matching profile work passes; backend test environment has separate known issues documented in backend Memory.
+
+## Known Issues and Contract Debt
+
+### Routing/auth
+
+- Only admin routes use a route wrapper in `App.tsx`.
+- `ProtectedRoute.tsx` exists but is not applied to practice/recruiter routes.
+- Recruiter and tenant-admin pages rely on backend 401/403 behavior rather than a consistent client route guard.
+- `/admin/projects/new` is referenced by dashboard navigation but not registered.
+
+### API origin/auth clients
+
+- `adminAuthService.ts` hardcodes `http://localhost:8080` and does not use `VITE_API_BASE_URL`.
+- Ordinary and admin auth are intentionally isolated, but redirect handling should be reviewed when consolidating origins/guards.
+
+### Frontend/backend contract drift
+
+- Recruiter signup service method has no current backend controller mapping.
+- AI stream methods disagree with the backend HTTP method/path/response shape.
+- AI LLM-settings paths do not match current backend recruiter settings routes.
+- Recruiter upload/archive/share-link methods target missing backend routes.
+- Candidate LLM settings use PUT in frontend and POST in backend.
+- Recruiter terminal notifications use native `EventSource`, which cannot add the backend's required Bearer header.
+- Terminal and screen WebSockets append identity/token information, but the current backend handlers do not authenticate that query token or fully enforce project/session ownership.
+- Preview URLs are built for active terminal sessions, but current backend preview ownership enforcement is incomplete.
+- Coordinate both repositories before changing these contracts.
+
+### UX placeholders/incomplete behavior
+
+- Practice `Discuss` and `Contest` tabs do not have complete page content.
+- Premium control has no purchasing flow.
+- Dashboard notification bell has no implemented notification panel/destination.
+- Do not add more visible controls without functional behavior.
+
+### Maintainability/testing
+
+- Several pages are very large and mix fetching, mutations, state, forms, and rendering.
+- Existing inline styles and `any` types remain.
+- No route-level code splitting.
+- No automated component/E2E test suite.
+- Files under `docs/` include stale/inaccurate deep-dive content; actual code and anchors take precedence.
+
+## Next Priorities (Not Automatic Authorization)
+
+- Resolve frontend/backend service contract drift with coordinated tests.
+- Apply consistent role-aware frontend route protection.
+- Consolidate API origin configuration, beginning with admin client and all real-time URLs.
+- Add route-level code splitting to reduce bundle size.
+- Establish frontend tests for auth, dashboard shell/account menu, and high-risk editor/recruiter flows.
+- Continue screen-proctoring integration and security hardening.
 - Implement real-time code synchronization.
-- Build the analytics dashboard. Dark mode remains a planned product phase only; do not implement or alter the current theme without an explicit theme task.
+- Build analytics/evaluation experiences.
+- Dark mode remains a planned explicit product phase only; do not modify the current theme opportunistically.
 
-## Known Issues
+## Future Task Routing
 
-- `src/services/adminAuthService.ts` hardcodes `http://localhost:8080`, so changing the backend port through `VITE_API_BASE_URL` does not currently update every frontend request.
-- The production bundle is approximately 942 kB before gzip and triggers Vite's chunk-size advisory; route-level code splitting remains future work.
+- Visual/layout request → read Design, WorkspaceShell/page, relevant CSS, all role callers if shared.
+- Auth/session request → auth page/service/store, API interceptors, route guards, backend security/auth controller.
+- Practice/editor request → EditorPage, editor/timer stores, project/AI services, terminal/screen hooks, backend session/terminal controllers.
+- Recruiter request → dashboard/settings/chat, recruiter service, backend recruiter/project services.
+- Tenant request → tenant page/service, auth store, backend tenant controller/repository ownership.
+- Admin request → admin pages/services/store/guard, backend admin controllers/security.
+- API mismatch → change and verify both repositories together.
+- Startup issue → backend run script/Compose/config; do not edit frontend UI to mask it.
+
+## Completion Handoff Checklist
+
+Before ending any task:
+
+- Requested behavior is implemented, not mocked.
+- Theme/layout constraints were preserved unless explicitly changed.
+- All role variants and mobile behavior were considered for shared UI.
+- Service calls match backend method/path/payload/envelope.
+- Auth, ownership, and secret-handling boundaries are preserved.
+- Relevant build/lint/tests were run and exact limitations reported.
+- `git diff --check` passes.
+- `Memory.md` Current Progress, Next Priorities, Known Issues, and date are updated.
+- Architecture/Design/PRD/Phases/Rules are updated when affected.
+- No credentials, tokens, user data, or `.env` values appear in docs/logs.
 
 ## Last Updated
 

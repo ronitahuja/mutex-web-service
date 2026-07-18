@@ -77,6 +77,15 @@
 - Focus treatment uses orange border plus a soft translucent orange ring; keyboard focus must remain visible.
 - Motion should be subtle and fast, normally about 120–220ms. Avoid decorative or slow animation.
 
+### Canonical floating shadows and layers
+
+- Account menu shadow: `0 18px 45px rgba(17, 24, 39, .16), 0 3px 10px rgba(17, 24, 39, .08)`.
+- Profile dialog shadow: `0 24px 70px rgba(17, 24, 39, .28)`.
+- Auth orange-brand elements may use the existing soft orange shadow around `rgba(249,115,22,.3)`; ordinary dashboard cards should not.
+- Sidebar is the base fixed navigation layer. Desktop top bar uses `z-index: 50`; mobile sidebar uses `60`; mobile scrim uses `59`; account menu uses `90`; shared account/dialog overlay uses `120`.
+- Project-settings drawers/feature modals may use their established higher local layers (for example `200`) but must not be hidden behind the shell.
+- Add a new z-index only after checking these layer roles; never solve an overlay bug with arbitrary extremely large numbers.
+
 ## Buttons and Controls
 
 - Shared primitives: `.btn`, `.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`, and `.btn-sm/.btn-md/.btn-lg`.
@@ -112,6 +121,16 @@
 - Role/page context belongs in the top-bar eyebrow/title; role-specific primary actions belong in `topbarActions`.
 - Practice, recruiter, tenant-admin, and platform-admin dashboards use this shell. Public auth/marketing, onboarding, interview entry, IDE, project settings, and template editor retain specialized layouts.
 
+### Shell micro-specification
+
+- Brand control is a semantic home button: 19px code icon in a 32px square, 9px icon/text gap, 9px mark radius, orange `135deg` gradient, and lowercase 18px/800 wordmark with `-.02em` tracking.
+- Navigation group labels are 10px bold uppercase with restrained tracking and muted gray. Navigation rows use 13px text, 8px radius, and 14px horizontal padding.
+- Active navigation uses light orange text plus a 3px × 20px orange indicator at the sidebar's left content edge; optional counts use compact neutral pill badges.
+- Sidebar footer identity uses a 34px circular orange-gradient initials avatar, a 12px single-line name, a 10.5px single-line email, and a 32px icon-only sign-out control.
+- Top-bar eyebrow is 10px/700 uppercase with `.08em` tracking; page title is 17px strong text with ellipsis rather than wrapping into the action area.
+- Top-right account trigger uses a 36px square initials tile with 9px radius and orange gradient. It must remain a button with visible hover/focus styling.
+- Long names/emails/page titles are ellipsized; they must not expand the sidebar or displace top-bar actions.
+
 ## Responsive Behavior
 
 - At `980px` and below, the fixed sidebar becomes an off-canvas drawer with menu button and dark scrim; main content uses the full width.
@@ -128,10 +147,24 @@
 - Edit profile uses the shared dialog (maximum width 480px), validates a trimmed 2–120 character display name, persists before closing, and keeps login email read-only.
 - Sign out calls the owning role's real logout handler and route redirect.
 
+### Account interaction measurements
+
+- Account summary avatar is 38px square with 10px radius; profile dialog identity avatar is 40px square with 10px radius.
+- Menu identity name is 13px; email is 11px; role label is approximately 10.5px. Menu actions use 12px labels with an 8px row radius.
+- Dialog outer radius is 16px. The header icon is 40px square/11px radius on `#fff7ed`; title is 17px and supporting copy is 12px.
+- Dialog identity summary uses 12px padding, 11px radius, `#f9fafb` background, and `#f3f4f6` border.
+- Editable name field is 42px high, 9px radius, 12px horizontal padding. Orange focus ring is `0 0 0 3px rgba(249,115,22,.12)`.
+- Save action is 38px high with 8px radius. Disable it while saving; retain the entered value and show the compact red inline error if persistence fails.
+- Opening the menu/dialog does not create duplicate profile data. Closing, Escape, outside click, successful save, and logout must leave focus/state predictable.
+
 ## Public Authentication Layout
 
-- Login uses the established professional split layout: dark charcoal brand/story panel and light form panel.
+- Login uses the established professional split layout: a 45% dark charcoal brand/story panel and flexible light form panel.
+- Desktop brand panel uses `48px 56px` padding, a maximum 360px inner column, a subtle 40px orange-tinted grid, 36px headline, and translucent 16px-radius stats panel.
+- Form panel uses `#f9fafb`, `48px 40px` padding, and a maximum 400px form column.
 - The brand and submit controls use the existing orange gradient; input focus remains orange.
+- Role switch uses gray container, 4px inset padding, 10px outer radius, and a white active tab with restrained shadow.
+- At `768px` and below, the decorative left panel is hidden and the form panel uses `32px 20px` padding.
 - Role switching changes content/behavior, not the core theme.
 - Tenant-admin access remains a direct-role login flow rather than introducing another public navigation treatment without product approval.
 
@@ -141,6 +174,48 @@
 - Keep IDE density, panels, terminal, editor, file tree, and copilot treatment separate from dashboard layout rules.
 - Do not recolor the IDE orange globally; orange remains the Mutex brand/accent, while editor controls retain their established workspace semantics.
 
+### Terminal palette
+
+- Terminal background `#1e1e1e`, foreground `#d4d4d4`, selection `#264f78`.
+- Cursor currently uses `#00B8A3`; this is an IDE terminal-semantic exception, not a dashboard brand color.
+- ANSI colors follow the configured xterm palette: red `#f44747`, green `#6a9955`, yellow `#dcdcaa`, blue `#569cd6`, magenta `#c678dd`, cyan `#4ec9b0`, bright neutral `#ffffff`.
+- Terminal typography is 13px monospace with 1.4 line height, blinking cursor, and 1000-line scrollback.
+
+## Feature Style Families
+
+- `.mw-*` — shared authenticated workspace shell, navigation, account menu, and profile dialog.
+- `.login-*` / `.lf-*` — public role login and tenant onboarding split layout/forms.
+- `.adl-*` — separate platform-admin login treatment; maintains charcoal/orange foundation with limited admin purple identity accent.
+- `.lc-*` — practice catalog/dashboard content.
+- `.rd-*` — recruiter dashboard content.
+- `.ps-*` — recruiter project-settings content, drawers, forms, file/test/candidate sections.
+- `.ad-*` — admin and tenant-admin data tables, stats, forms, and modals.
+- `.vscode-*` — candidate/practice IDE application chrome and panels.
+- `.copilot-*` — IDE AI panel/chat controls; IDE blue is permitted only here/editor-adjacent surfaces.
+- `.admin-*` / `.vsc-*` — platform template file explorer/editor overlays.
+- Shared `.btn-*`, `.input-*`, `.modal-*`, `.badge-*`, `.auth-*` classes are reusable primitives.
+- Reuse the existing family for the feature being changed. Do not create a second parallel namespace/design system for the same page.
+
+## Role Dashboard Content Patterns
+
+- Practice catalog uses compact filters and a dense problem table inside the shared light workspace.
+- Recruiter dashboard uses white statistics cards and a bordered projects table; New Project remains the orange top-bar primary action.
+- Tenant-admin dashboard reuses the admin table/modal vocabulary but remains tenant-scoped in content and permissions.
+- Platform-admin dashboard uses tabs in shared sidebar and white table/stat surfaces; challenge/admin/tenant actions use existing orange primary and semantic destructive states.
+- Dashboard data tables use horizontal density suitable for management workflows. On narrow screens, preserve access to actions and consider a deliberate responsive table treatment rather than shrinking text below readable sizes.
+
+## State Presentation Matrix
+
+- Loading: skeleton where available or concise muted loading block; disable action that initiated loading.
+- Empty: icon + short title + helpful explanation + orange action when creation is permitted.
+- Error: toast for page/mutation failure; inline red message for field/dialog-scoped errors.
+- Success: toast and immediate state/query refresh; do not require reload for simple mutations.
+- Active/selected: orange text/indicator or soft orange background.
+- Disabled: reduced opacity and non-interactive cursor/pointer behavior.
+- Read-only: gray-tinted field surface, neutral text, helper explanation where needed.
+- Destructive: red icon/text/soft background and confirmation proportional to impact.
+- Reconnecting/offline: retain layout and show explicit status; do not silently pretend live connection is available.
+
 ## Icons, Feedback, and Accessibility
 
 - Use `lucide-react` exclusively for UI icons unless reusing an existing product asset.
@@ -148,6 +223,13 @@
 - Interactive elements require semantic buttons/links, accessible names, keyboard access, visible focus, and appropriate disabled/loading states.
 - Dialogs require `role="dialog"`, `aria-modal`, a labelled title, Escape handling, and safe backdrop behavior.
 - Never represent a working action with a decorative element or add clickable controls with no implementation.
+
+## Brand Assets and Initials
+
+- The authenticated shell currently renders its Mutex mark from the Lucide `Code2` icon plus the text wordmark; do not replace it with an unrelated logo asset during arrangement-only work.
+- User identity uses generated initials, not uploaded profile photography. Derive stable uppercase initials from the display name with a safe fallback, and keep the same initials in sidebar, top bar, menu, and profile dialog.
+- Tenant logos are organization data served by the backend; preserve aspect ratio, constrain dimensions, provide a fallback, and never expose a host filesystem path.
+- Existing standalone asset files are not automatically the global brand source. Confirm actual imports/usages before deleting, renaming, or adopting an asset.
 
 ## UI Component Strategy
 
