@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { useSearchParams, useNavigate } from 'react-router-dom';
+import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import { tenantAdminService } from '../../services/tenantAdminService';
-import { Building2, Lock, ArrowRight } from 'lucide-react';
+import { Code2, Lock, Eye, EyeOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 export default function TenantAdminOnboarding() {
@@ -11,15 +11,29 @@ export default function TenantAdminOnboarding() {
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
 
   if (!token) {
     return (
-      <div className="ps-container">
-        <div className="ps-card">
-          <div className="ps-header">
-            <h1 className="ps-title">Invalid Link</h1>
-            <p className="ps-subtitle">No onboarding token found. Please check your email link.</p>
+      <div className="login-page">
+        <div className="login-left">
+          <div className="login-left-inner">
+            <Link to="/" className="login-brand">
+              <div className="login-brand-icon"><Code2 size={22} /></div>
+              <span className="login-brand-text">mutex</span>
+            </Link>
+            <div className="login-left-headline">
+              <h2 className="login-left-title">Invalid Link</h2>
+              <p className="login-left-sub">No onboarding token found. Please check your email for the correct link.</p>
+            </div>
+          </div>
+        </div>
+        <div className="login-right">
+          <div className="login-form-wrap">
+            <h1 className="login-title">Link Expired or Invalid</h1>
+            <p className="login-subtitle">Please contact your administrator to get a new onboarding link.</p>
           </div>
         </div>
       </div>
@@ -32,6 +46,10 @@ export default function TenantAdminOnboarding() {
       toast.error('Password is required');
       return;
     }
+    if (password.length < 8) {
+      toast.error('Password must be at least 8 characters');
+      return;
+    }
     if (password !== confirmPassword) {
       toast.error('Passwords do not match');
       return;
@@ -40,8 +58,8 @@ export default function TenantAdminOnboarding() {
     setLoading(true);
     try {
       await tenantAdminService.onboard({ token, password });
-      toast.success('Password set successfully!');
-      navigate('/login');
+      toast.success('Password set successfully! You can now log in.');
+      navigate('/login?role=tenant-admin');
     } catch (err: any) {
       toast.error(err?.response?.data?.message || 'Failed to complete onboarding');
     } finally {
@@ -50,53 +68,97 @@ export default function TenantAdminOnboarding() {
   };
 
   return (
-    <div className="ps-container">
-      <div className="ps-card">
-        <div className="ps-header">
-          <div className="ps-logo">
-            <div className="ps-logo-icon">
-              <Building2 size={24} />
-            </div>
-            <span className="ps-logo-text">mutex</span>
+    <div className="login-page">
+      {/* Left panel — branding */}
+      <div className="login-left">
+        <div className="login-left-inner">
+          <Link to="/" className="login-brand">
+            <div className="login-brand-icon"><Code2 size={22} /></div>
+            <span className="login-brand-text">mutex</span>
+          </Link>
+          <div className="login-left-headline">
+            <h2 className="login-left-title">{'Welcome to\nmutex'}</h2>
+            <p className="login-left-sub">
+              You've been invited as a Tenant Admin. Set your password below to activate your account and start managing your team.
+            </p>
           </div>
-          <h1 className="ps-title">Welcome to Mutex</h1>
-          <p className="ps-subtitle">Set your password to activate your Tenant Admin account.</p>
+          <div className="login-left-stats">
+            <div className="login-stat"><span className="login-stat-num">Manage</span><span className="login-stat-label">Recruiters</span></div>
+            <div className="login-stat-divider" />
+            <div className="login-stat"><span className="login-stat-num">Create</span><span className="login-stat-label">Assessments</span></div>
+            <div className="login-stat-divider" />
+            <div className="login-stat"><span className="login-stat-num">Track</span><span className="login-stat-label">Candidates</span></div>
+          </div>
         </div>
+      </div>
 
-        <form onSubmit={handleSubmit} className="ps-form">
-          <div className="ps-input-group">
-            <label className="ps-label">New Password</label>
-            <div className="ps-input-wrap">
-              <Lock size={16} className="ps-input-icon" />
-              <input
-                type="password"
-                className="ps-input"
-                placeholder="Must be at least 8 characters"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-              />
+      {/* Right panel — form */}
+      <div className="login-right">
+        <div className="login-form-wrap">
+          <h1 className="login-title">Set Your Password</h1>
+          <p className="login-subtitle">Create a secure password to activate your Tenant Admin account.</p>
+
+          <form onSubmit={handleSubmit} noValidate className="login-form">
+            {/* New Password */}
+            <div className="lf-field">
+              <label className="lf-label" htmlFor="onboard-password">New Password</label>
+              <div className="lf-input-wrap">
+                <input
+                  id="onboard-password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="lf-input lf-input--padded"
+                  placeholder="Must be at least 8 characters"
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  className="lf-eye"
+                  onClick={() => setShowPassword(v => !v)}
+                  tabIndex={-1}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div className="ps-input-group">
-            <label className="ps-label">Confirm Password</label>
-            <div className="ps-input-wrap">
-              <Lock size={16} className="ps-input-icon" />
-              <input
-                type="password"
-                className="ps-input"
-                placeholder="Confirm your new password"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-              />
+            {/* Confirm Password */}
+            <div className="lf-field">
+              <label className="lf-label" htmlFor="onboard-confirm">Confirm Password</label>
+              <div className="lf-input-wrap">
+                <input
+                  id="onboard-confirm"
+                  type={showConfirm ? 'text' : 'password'}
+                  className="lf-input lf-input--padded"
+                  placeholder="Re-enter your password"
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                />
+                <button
+                  type="button"
+                  className="lf-eye"
+                  onClick={() => setShowConfirm(v => !v)}
+                  tabIndex={-1}
+                >
+                  {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <button type="submit" className="ps-btn" disabled={loading}>
-            <span>{loading ? 'Activating...' : 'Set Password & Continue'}</span>
-            <ArrowRight size={18} />
-          </button>
-        </form>
+            <button
+              type="submit"
+              className="lf-submit"
+              disabled={loading}
+              id="onboard-submit-button"
+            >
+              {loading
+                ? <span className="lf-spinner" />
+                : 'Activate Account'}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

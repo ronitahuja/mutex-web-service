@@ -98,27 +98,29 @@ export const Login: React.FC = () => {
       {/* Right panel — form */}
       <div className="login-right">
         <div className="login-form-wrap">
-          {/* Role switcher */}
-          <div className="login-role-switch">
-            <Link
-              to="/login?role=practice"
-              className={`login-role-btn${isPractice ? ' login-role-btn--active' : ''}`}
-              id="login-role-practice"
-            >
-              Practice
-            </Link>
-            <Link
-              to="/login?role=recruiter"
-              className={`login-role-btn${isRecruiter ? ' login-role-btn--active' : ''}`}
-              id="login-role-recruiter"
-            >
-              Recruiter
-            </Link>
-          </div>
+          {/* Role switcher — hidden for tenant admin (accessed via direct URL only) */}
+          {!isTenantAdmin && (
+            <div className="login-role-switch">
+              <Link
+                to="/login?role=practice"
+                className={`login-role-btn${isPractice ? ' login-role-btn--active' : ''}`}
+                id="login-role-practice"
+              >
+                Practice
+              </Link>
+              <Link
+                to="/login?role=recruiter"
+                className={`login-role-btn${isRecruiter ? ' login-role-btn--active' : ''}`}
+                id="login-role-recruiter"
+              >
+                Recruiter
+              </Link>
+            </div>
+          )}
 
           <h1 className="login-title">Welcome back</h1>
           <p className="login-subtitle">
-            {isPractice ? 'Sign in to your practice account' : isRecruiter ? 'Sign in to your recruiter account' : 'Sign in to your admin account'}
+            {isPractice ? 'Sign in to your practice account' : isRecruiter ? 'Sign in to your recruiter account' : 'Sign in to your tenant admin account'}
           </p>
 
           <form onSubmit={handleSubmit} noValidate className="login-form">
@@ -175,7 +177,7 @@ export const Login: React.FC = () => {
             >
               {loading
                 ? <span className="lf-spinner" />
-                : `Sign In as ${isPractice ? 'Practitioner' : isRecruiter ? 'Recruiter' : 'Admin'}`}
+                : `Sign In as ${isPractice ? 'Practitioner' : isRecruiter ? 'Recruiter' : 'Tenant Admin'}`}
             </button>
           </form>
 

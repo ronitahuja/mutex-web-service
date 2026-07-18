@@ -232,6 +232,14 @@ interface TC {
   method?: string; endpoint?: string; expectedStatus?: number; expectedBodyContains?: string;
   command?: string; expectedExitCode?: number; path?: string; timeoutSeconds?: number;
   isPublic?: boolean;
+
+  payloadType?: 'json' | 'string';
+  payload?: string;
+  expectedOutputType?: 'json' | 'string';
+  expectedOutput?: string;
+  expectedOutputMatchType?: 'contains' | 'exact';
+  queryParams?: {key: string, value: string}[];
+  requestParams?: {key: string, value: string}[];
 }
 const emptyTC = (): TC => ({
   id: `tc_${Date.now()}`, name: '', type: 'http',
@@ -239,6 +247,9 @@ const emptyTC = (): TC => ({
   expectedStatus: 200, expectedBodyContains: '',
   command: '', expectedExitCode: 0, path: '', timeoutSeconds: 30,
   isPublic: true,
+  payloadType: 'json', payload: '',
+  expectedOutputType: 'json', expectedOutput: '', expectedOutputMatchType: 'contains',
+  queryParams: [], requestParams: [],
 });
 
 const TYPE_META = {
@@ -257,6 +268,23 @@ const emptyTemplate = (): Partial<Project> => ({
   estimatedMinutes: 45,
   testCases: {},
 });
+
+
+const ParamBuilder = ({ label, params, onChange }: { label: string, params: {key: string, value: string}[], onChange: (p: any[]) => void }) => {
+  return (
+    <div className="ps-field" style={{ marginBottom: 16 }}>
+      <label className="ps-label">{label}</label>
+      {params.map((p, i) => (
+        <div key={i} style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
+          <input className="ps-input" placeholder="Key" value={p.key} onChange={e => { const newP = [...params]; newP[i].key = e.target.value; onChange(newP); }} />
+          <input className="ps-input" placeholder="Value" value={p.value} onChange={e => { const newP = [...params]; newP[i].value = e.target.value; onChange(newP); }} />
+          <button className="ps-tc-btn ps-tc-btn--danger" onClick={() => { const newP = params.filter((_, idx) => idx !== i); onChange(newP); }} style={{ height: 38, width: 38, padding: 0, flexShrink: 0 }}><Trash2 size={14}/></button>
+        </div>
+      ))}
+      <button className="ps-add-btn" onClick={() => onChange([...params, { key: '', value: '' }])} style={{ width: 'fit-content' }}><Plus size={14}/> Add {label}</button>
+    </div>
+  );
+};
 
 export default function ProjectSettings() {
   const { id }   = useParams<{ id: string }>();
@@ -405,36 +433,48 @@ export default function ProjectSettings() {
     }
   };
 
-  /* ── publish: make the challenge live/accessible ── */
-  const handlePublish = async () => {
-    if (!form.name?.trim()) { toast.error('Name is required to publish'); return; }
+  
+  
+  /* ── toggle activation: make the challenge live or draft ── */
+  const handleToggleActivation = async () => {
+    const isActivating = form.status !== 'ACTIVE';
+    
+    if (isActivating) {
+      // Validate all mandatory fields
+      if (!form.name?.trim() || !form.description?.trim() || !form.readme?.trim() ||
+          !form.difficulty || !form.category || !form.estimatedMinutes ||
+          !tagsStr.trim() || fileTree.length === 0 || testCases.length === 0) {
+        toast.error('Please fill all mandatory fields (including Starter Files & Test Cases) to activate the challenge', { duration: 4000 });
+        return;
+      }
+    }
+    
     setSaving(true);
     try {
       const payload = {
         ...form,
         tags: tagsStr.split(',').map(s => s.trim()).filter(Boolean),
         testCases: Object.fromEntries(testCases.map(t => [t.id, t])),
-        status: 'ACTIVE' as const,
+        status: (isActivating ? 'ACTIVE' : 'DRAFT') as 'ACTIVE' | 'DRAFT',
       };
       const currentId = form.id || (id !== 'new' ? id : undefined);
       const updated = currentId
         ? await recruiterService.updateProject(currentId, payload)
         : await recruiterService.createProject(payload);
       setForm(updated);
-      toast.success('Challenge published! Candidates with a link can now access it.');
+      toast.success(isActivating ? 'Challenge activated! Candidates with a link can now access it.' : 'Challenge deactivated. It is now a draft.');
       if (!currentId) {
         navigate(`/recruiter/projects/${updated.id}/settings`, { replace: true });
       }
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to publish');
+      toast.error(err.response?.data?.message || 'Failed to update activation status');
     } finally {
       setSaving(false);
     }
   };
-
-  /* ── test case CRUD ── */
+/* ── test case CRUD ── */
   const openNew  = () => { setEditingTC(emptyTC()); setShowDrawer(true); };
-  const openEdit = (tc: TC) => { setEditingTC({ ...tc }); setShowDrawer(true); };
+  const openEdit = (tc: TC) => { setEditingTC({ ...tc, queryParams: tc.queryParams || [], requestParams: tc.requestParams || [] }); setShowDrawer(true); };
   const closeDrawer = () => { setEditingTC(null); setShowDrawer(false); };
 
   const saveTC = async () => {
@@ -558,32 +598,30 @@ export default function ProjectSettings() {
             const currentIdx = TABS.findIndex(t => t.id === activeTab);
             const isLastTab = currentIdx === TABS.length - 1;
             const disablePublish = form.indexingStatus && form.indexingStatus !== 'COMPLETED' && form.indexingStatus !== 'NONE';
-            if (isLastTab) {
-              return (
+            return (
+              <div style={{ display: 'flex', gap: '8px', paddingRight: '8px' }}>
+                <button
+                  className="ps-drawer-cancel"
+                  onClick={async () => {
+                    if (!form.name?.trim()) { toast.error('Please enter a Challenge Name first'); return; }
+                    await handleSave(true);
+                    if (!isLastTab) setTab(TABS[currentIdx + 1].id);
+                  }}
+                  disabled={saving}
+                  style={{ fontSize: 13, padding: '7px 20px' }}
+                >
+                  {saving ? 'Saving…' : (isLastTab ? 'Save Draft' : 'Next →')}
+                </button>
                 <button
                   className="ps-drawer-save"
-                  onClick={handlePublish}
+                  onClick={handleToggleActivation}
                   disabled={saving || disablePublish}
-                  style={{ fontSize: 13, padding: '7px 20px', marginRight: 8, background: form.status === 'ACTIVE' ? '#059669' : disablePublish ? '#9ca3af' : undefined }}
-                  title={disablePublish ? 'Please wait for codebase indexing to finish before publishing' : ''}
+                  style={{ fontSize: 13, padding: '7px 20px', opacity: disablePublish ? 0.6 : 1 }}
+                  title={disablePublish ? 'Please wait for codebase indexing to finish' : ''}
                 >
-                  {saving ? 'Saving...' : disablePublish ? 'Indexing...' : form.status === 'ACTIVE' ? 'Saved' : 'Save'}
+                  {form.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
                 </button>
-              );
-            }
-            return (
-              <button
-                className="ps-drawer-save"
-                onClick={async () => {
-                  if (!form.name?.trim()) { toast.error('Please enter a Challenge Name first'); return; }
-                  await handleSave(true);
-                  setTab(TABS[currentIdx + 1].id);
-                }}
-                disabled={saving}
-                style={{ fontSize: 13, padding: '7px 20px', marginRight: 8 }}
-              >
-                {saving ? 'Saving…' : 'Next →'}
-              </button>
+              </div>
             );
         })()}
       </div>
@@ -786,15 +824,58 @@ export default function ProjectSettings() {
                           <input className="ps-input" placeholder="http://localhost:3000/api/data" value={editingTC.endpoint} onChange={e => setEditingTC({ ...editingTC, endpoint: e.target.value as any })} />
                         </div>
                       </div>
+
+                      <ParamBuilder label="Query Parameters" params={editingTC.queryParams || []} onChange={p => setEditingTC({ ...editingTC, queryParams: p })} />
+                      <ParamBuilder label="Request Parameters" params={editingTC.requestParams || []} onChange={p => setEditingTC({ ...editingTC, requestParams: p })} />
+
+                      {['POST','PUT','PATCH'].includes(editingTC.method || '') && (
+                        <>
+                          <div className="ps-field">
+                            <label className="ps-label">Payload Type</label>
+                            <div className="ps-select-wrap" style={{ width: '150px' }}>
+                              <select className="ps-select" value={editingTC.payloadType || 'json'} onChange={e => setEditingTC({ ...editingTC, payloadType: e.target.value as any })}>
+                                <option value="json">JSON</option>
+                                <option value="string">String</option>
+                              </select>
+                              <ChevronDown size={13} className="ps-select-icon"/>
+                            </div>
+                          </div>
+                          <div className="ps-field">
+                            <label className="ps-label">Payload</label>
+                            <textarea className="ps-input" style={{ minHeight: '100px', resize: 'vertical' }} placeholder='{"key": "value"}' value={editingTC.payload || ''} onChange={e => setEditingTC({ ...editingTC, payload: e.target.value })} />
+                          </div>
+                        </>
+                      )}
+
                       <div className="ps-field-row">
                         <div className="ps-field ps-field--sm">
-                          <label className="ps-label">Expected Status</label>
-                          <input className="ps-input" type="number" value={editingTC.expectedStatus} onChange={e => setEditingTC({ ...editingTC, expectedStatus: +e.target.value as any })} />
+                          <label className="ps-label">Output Type</label>
+                          <div className="ps-select-wrap">
+                            <select className="ps-select" value={editingTC.expectedOutputType || 'json'} onChange={e => setEditingTC({ ...editingTC, expectedOutputType: e.target.value as any })}>
+                              <option value="json">JSON</option>
+                              <option value="string">String</option>
+                            </select>
+                            <ChevronDown size={13} className="ps-select-icon"/>
+                          </div>
                         </div>
-                        <div className="ps-field ps-field--grow">
-                          <label className="ps-label">Expected Output Substring <span className="ps-optional">(optional)</span></label>
-                          <input className="ps-input" placeholder='"success": true' value={editingTC.expectedBodyContains} onChange={e => setEditingTC({ ...editingTC, expectedBodyContains: e.target.value as any })} />
+                        <div className="ps-field ps-field--sm">
+                          <label className="ps-label">Match Type</label>
+                          <div className="ps-select-wrap">
+                            <select className="ps-select" value={editingTC.expectedOutputMatchType || 'contains'} onChange={e => setEditingTC({ ...editingTC, expectedOutputMatchType: e.target.value as any })}>
+                              <option value="contains">Contains</option>
+                              <option value="exact">Exact Match</option>
+                            </select>
+                            <ChevronDown size={13} className="ps-select-icon"/>
+                          </div>
                         </div>
+                      </div>
+                      <div className="ps-field">
+                        <label className="ps-label">Expected Output</label>
+                        <textarea className="ps-input" style={{ minHeight: '80px', resize: 'vertical' }} placeholder='{"success": true}' value={editingTC.expectedOutput || ''} onChange={e => setEditingTC({ ...editingTC, expectedOutput: e.target.value })} />
+                      </div>
+                      <div className="ps-field ps-field--sm" style={{ width: '150px' }}>
+                        <label className="ps-label">Expected Status</label>
+                        <input className="ps-input" type="number" value={editingTC.expectedStatus} onChange={e => setEditingTC({ ...editingTC, expectedStatus: +e.target.value as any })} />
                       </div>
                     </>)}
                     {editingTC.type === 'command' && (<>

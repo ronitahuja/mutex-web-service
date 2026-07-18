@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bell, Code2, ChevronDown, Plus, Search } from 'lucide-react';
+import { Bell, Code2, ChevronDown, Search } from 'lucide-react';
 import { projectService } from '../../services/projectService';
 import { useAuthStore } from '../../store/authStore';
 import { Modal } from '../../components/ui/Modal';
@@ -240,16 +240,6 @@ export const PracticeDashboard: React.FC = () => {
 
           {/* Spacer */}
           <div style={{ flex: 1 }} />
-
-          {/* New project button */}
-          <button
-            className="lc-new-project-btn"
-            onClick={() => setShowCreateModal(true)}
-            id="create-project-button"
-          >
-            <Plus size={15} />
-            New Project
-          </button>
 
           {/* Search */}
           <div className="lc-search-wrap">

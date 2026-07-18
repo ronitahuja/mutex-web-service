@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
-type Tab = 'challenges' | 'admins' | 'recruiters' | 'tenantAdmins';
+type Tab = 'challenges' | 'admins' | 'tenantAdmins';
 
 const DIFF_COLOR: Record<string, string> = {
   EASY: 'ad-diff--easy', MEDIUM: 'ad-diff--medium', HARD: 'ad-diff--hard',
@@ -34,20 +34,16 @@ export default function AdminDashboard() {
   const [admins, setAdmins]       = useState<any[]>([]);
   const [loadingA, setLoadingA]   = useState(false);
   const [showAddAdmin, setShowAddAdmin] = useState(false);
+  const [editAdminId, setEditAdminId] = useState<string | null>(null);
   const [adminForm, setAdminForm] = useState({ name: '', email: '', password: '' });
   const [savingAdmin, setSavingAdmin] = useState(false);
 
-  // ── Recruiters state ──
-  const [recruiters, setRecruiters]   = useState<AdminRecruiter[]>([]);
-  const [loadingR, setLoadingR]       = useState(false);
-  const [showAddRecruiter, setShowAddRecruiter] = useState(false);
-  const [recForm, setRecForm] = useState({ name: '', companyEmail: '', password: '', companyName: '', companyWebsite: '' });
-  const [savingRec, setSavingRec] = useState(false);
 
   // ── Tenant Admins state ──
   const [tenantAdmins, setTenantAdmins] = useState<AdminTenant[]>([]);
   const [loadingTA, setLoadingTA] = useState(false);
   const [showAddTenantAdmin, setShowAddTenantAdmin] = useState(false);
+  const [editTaId, setEditTaId] = useState<string | null>(null);
   const [taForm, setTaForm] = useState({ email: '', phone: '', companyName: '', logo: null as File | null });
   const [savingTA, setSavingTA] = useState(false);
 
@@ -55,7 +51,6 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     if (activeTab === 'admins' && admins.length === 0)     loadAdmins();
-    if (activeTab === 'recruiters' && recruiters.length === 0) loadRecruiters();
     if (activeTab === 'tenantAdmins' && tenantAdmins.length === 0) loadTenantAdmins();
   }, [activeTab]);
 
@@ -74,12 +69,6 @@ export default function AdminDashboard() {
     finally { setLoadingA(false); }
   };
 
-  const loadRecruiters = async () => {
-    setLoadingR(true);
-    try { setRecruiters(await adminService.listRecruiters()); }
-    catch { toast.error('Failed to load recruiters'); }
-    finally { setLoadingR(false); }
-  };
 
   const loadTenantAdmins = async () => {
     setLoadingTA(true);
@@ -116,16 +105,22 @@ export default function AdminDashboard() {
   // ── admin actions ──
   const handleAddAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!adminForm.email || !adminForm.password || !adminForm.name) { toast.error('Fill all fields'); return; }
+    if (!adminForm.email || !adminForm.name || (!editAdminId && !adminForm.password)) { toast.error('Fill all fields'); return; }
     setSavingAdmin(true);
     try {
-      await adminService.addAdmin(adminForm.email, adminForm.password, adminForm.name);
-      toast.success('Admin added');
+      if (editAdminId) {
+        await adminService.updateAdmin(editAdminId, adminForm.email, adminForm.name, adminForm.password);
+        toast.success('Admin updated');
+      } else {
+        await adminService.addAdmin(adminForm.email, adminForm.password, adminForm.name);
+        toast.success('Admin added');
+      }
       setAdminForm({ name: '', email: '', password: '' });
       setShowAddAdmin(false);
+      setEditAdminId(null);
       loadAdmins();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to add admin');
+      toast.error(err?.response?.data?.message || 'Failed to save admin');
     } finally { setSavingAdmin(false); }
   };
 
@@ -138,53 +133,38 @@ export default function AdminDashboard() {
     } catch { toast.error('Failed'); }
   };
 
-  // ── recruiter actions ──
-  const handleAddRecruiter = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!recForm.name || !recForm.companyEmail || !recForm.password || !recForm.companyName) {
-      toast.error('Fill all required fields'); return;
-    }
-    setSavingRec(true);
-    try {
-      await adminService.createRecruiter(recForm);
-      toast.success('Recruiter account created');
-      setRecForm({ name: '', companyEmail: '', password: '', companyName: '', companyWebsite: '' });
-      setShowAddRecruiter(false);
-      loadRecruiters();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to create recruiter');
-    } finally { setSavingRec(false); }
-  };
-
-  const handleDeleteRecruiter = async (id: string, email: string) => {
-    if (!confirm(`Remove recruiter ${email}?`)) return;
-    try {
-      await adminService.deleteRecruiter(id);
-      setRecruiters(rs => rs.filter(r => r.id !== id));
-      toast.success('Recruiter removed');
-    } catch { toast.error('Failed'); }
-  };
 
   // ── tenant admin actions ──
   const handleAddTenantAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!taForm.email || !taForm.phone || !taForm.companyName || !taForm.logo) {
-      toast.error('Fill all required fields including logo'); return;
+    if (!taForm.email || !taForm.phone || !taForm.companyName || (!editTaId && !taForm.logo)) {
+      toast.error('Fill all required fields'); return;
     }
     setSavingTA(true);
     try {
-      await adminService.createTenantAdmin({
-        email: taForm.email,
-        phone: taForm.phone,
-        companyName: taForm.companyName,
-        logo: taForm.logo,
-      });
-      toast.success('Tenant Admin created');
+      if (editTaId) {
+        await adminService.updateTenantAdmin(editTaId, {
+          email: taForm.email,
+          phone: taForm.phone,
+          companyName: taForm.companyName,
+          logo: taForm.logo || undefined,
+        });
+        toast.success('Tenant Admin updated');
+      } else {
+        await adminService.createTenantAdmin({
+          email: taForm.email,
+          phone: taForm.phone,
+          companyName: taForm.companyName,
+          logo: taForm.logo!,
+        });
+        toast.success('Tenant Admin created');
+      }
       setTaForm({ email: '', phone: '', companyName: '', logo: null });
       setShowAddTenantAdmin(false);
+      setEditTaId(null);
       loadTenantAdmins();
     } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to create tenant admin');
+      toast.error(err?.response?.data?.message || 'Failed to save tenant admin');
     } finally { setSavingTA(false); }
   };
 
@@ -192,7 +172,6 @@ export default function AdminDashboard() {
     { id: 'challenges' as Tab, label: 'Challenges', icon: <Code2 size={15} />, count: projects.length },
     { id: 'admins'     as Tab, label: 'Admins',      icon: <ShieldCheck size={15} />, count: admins.length },
     { id: 'tenantAdmins' as Tab, label: 'Tenant Admins', icon: <Users size={15} />, count: tenantAdmins.length },
-    { id: 'recruiters' as Tab, label: 'Recruiters',  icon: <Building2 size={15} />,  count: recruiters.length },
   ];
 
   return (
@@ -221,17 +200,21 @@ export default function AdminDashboard() {
               </button>
             )}
             {activeTab === 'admins' && (
-              <button className="ad-create-btn" onClick={() => setShowAddAdmin(true)}>
+              <button className="ad-create-btn" onClick={() => {
+                setEditAdminId(null);
+                setAdminForm({ name: '', email: '', password: '' });
+                setShowAddAdmin(true);
+              }}>
                 <Plus size={15} /> Add Admin
               </button>
             )}
-            {activeTab === 'recruiters' && (
-              <button className="ad-create-btn" onClick={() => setShowAddRecruiter(true)}>
-                <Plus size={15} /> Add Recruiter
-              </button>
-            )}
+
             {activeTab === 'tenantAdmins' && (
-              <button className="ad-create-btn" onClick={() => setShowAddTenantAdmin(true)}>
+              <button className="ad-create-btn" onClick={() => {
+                setEditTaId(null);
+                setTaForm({ email: '', phone: '', companyName: '', logo: null });
+                setShowAddTenantAdmin(true);
+              }}>
                 <Plus size={15} /> Add Tenant Admin
               </button>
             )}
@@ -343,6 +326,11 @@ export default function AdminDashboard() {
                       <td className="ad-td-text">{a.createdBy}</td>
                       <td className="ad-td-text">{a.createdAt ? new Date(a.createdAt).toLocaleDateString() : '—'}</td>
                       <td className="ad-td-actions">
+                        <button className="ad-action-btn" title="Edit" onClick={() => {
+                          setEditAdminId(a.id);
+                          setAdminForm({ name: a.name, email: a.email, password: '' });
+                          setShowAddAdmin(true);
+                        }}><Edit2 size={15}/></button>
                         <button className="ad-action-btn ad-action-btn--danger" title="Remove" onClick={()=>handleRemoveAdmin(a.id,a.email)}><Trash2 size={15}/></button>
                       </td>
                     </tr>
@@ -366,7 +354,11 @@ export default function AdminDashboard() {
                 <Users size={40} className="ad-empty-icon"/>
                 <p className="ad-empty-title">No tenant admins yet</p>
                 <p className="ad-empty-sub">Add tenant admin accounts here.</p>
-                <button className="ad-create-btn" onClick={()=>setShowAddTenantAdmin(true)}><Plus size={15}/>Add First Tenant Admin</button>
+                <button className="ad-create-btn" onClick={()=>{
+                  setEditTaId(null);
+                  setTaForm({ email: '', phone: '', companyName: '', logo: null });
+                  setShowAddTenantAdmin(true);
+                }}><Plus size={15}/>Add First Tenant Admin</button>
               </div>
             ) : (
               <table className="ad-table">
@@ -387,7 +379,11 @@ export default function AdminDashboard() {
                       </td>
                       <td className="ad-td-text">{ta.createdAt ? new Date(ta.createdAt).toLocaleDateString() : '—'}</td>
                       <td className="ad-td-actions">
-                         {/* Optional delete action can be added here */}
+                        <button className="ad-action-btn" title="Edit" onClick={() => {
+                          setEditTaId(ta.id);
+                          setTaForm({ email: ta.email, phone: ta.phone, companyName: ta.companyName, logo: null });
+                          setShowAddTenantAdmin(true);
+                        }}><Edit2 size={15}/></button>
                       </td>
                     </tr>
                   ))}
@@ -397,56 +393,16 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* ══════════ RECRUITERS TAB ══════════ */}
-        {activeTab === 'recruiters' && (
-          <div className="ad-table-wrap">
-            <div className="ad-table-header">
-              <h2 className="ad-table-title">Recruiter Accounts</h2>
-              <p className="ad-table-sub">Recruiters can create private assessments at <code>/recruiter</code></p>
-            </div>
-            {loadingR ? <div className="ad-loading">Loading…</div>
-            : recruiters.length === 0 ? (
-              <div className="ad-empty">
-                <Building2 size={40} className="ad-empty-icon"/>
-                <p className="ad-empty-title">No recruiters yet</p>
-                <p className="ad-empty-sub">Add recruiter accounts here — they can log in at <code>/login</code>.</p>
-                <button className="ad-create-btn" onClick={()=>setShowAddRecruiter(true)}><Plus size={15}/>Add First Recruiter</button>
-              </div>
-            ) : (
-              <table className="ad-table">
-                <thead><tr><th>Name</th><th>Email</th><th>Company</th><th>Verified</th><th>Joined</th><th/></tr></thead>
-                <tbody>
-                  {recruiters.map(r => (
-                    <tr key={r.id} className="ad-row">
-                      <td className="ad-td-text" style={{fontWeight:600,color:'#111827'}}><User size={13} style={{marginRight:6,verticalAlign:'middle'}}/>{r.name}</td>
-                      <td className="ad-td-text"><Mail size={13} style={{marginRight:6,verticalAlign:'middle'}}/>{r.companyEmail}</td>
-                      <td className="ad-td-text"><Building2 size={13} style={{marginRight:6,verticalAlign:'middle'}}/>{r.companyName||'—'}</td>
-                      <td>
-                        <span className={`ad-status-btn ${r.emailVerified?'ad-status-btn--active':'ad-status-btn--hidden'}`} style={{cursor:'default'}}>
-                          {r.emailVerified ? <><UserCheck size={11}/>Verified</> : 'Unverified'}
-                        </span>
-                      </td>
-                      <td className="ad-td-text">{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '—'}</td>
-                      <td className="ad-td-actions">
-                        <button className="ad-action-btn ad-action-btn--danger" title="Remove" onClick={()=>handleDeleteRecruiter(r.id,r.companyEmail)}><Trash2 size={15}/></button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        )}
       </div>
 
-      {/* ══════════ ADD ADMIN MODAL ══════════ */}
+      {/* ══════════ ADD/EDIT ADMIN MODAL ══════════ */}
       {showAddAdmin && (
         <div className="ad-modal-overlay" onClick={()=>setShowAddAdmin(false)}>
           <div className="ad-modal" onClick={e=>e.stopPropagation()}>
             <div className="ad-modal-header">
               <div className="ad-modal-title-row">
                 <ShieldCheck size={20} className="ad-modal-icon"/>
-                <h3 className="ad-modal-title">Add Admin</h3>
+                <h3 className="ad-modal-title">{editAdminId ? 'Edit Admin' : 'Add Admin'}</h3>
               </div>
               <button className="ad-modal-close" onClick={()=>setShowAddAdmin(false)}><X size={18}/></button>
             </div>
@@ -461,25 +417,25 @@ export default function AdminDashboard() {
               </div>
               <div className="ad-modal-field">
                 <label className="ad-modal-label"><Lock size={13}/> Password</label>
-                <input className="ad-modal-input" type="password" placeholder="Min 8 characters" value={adminForm.password} onChange={e=>setAdminForm({...adminForm,password:e.target.value})}/>
+                <input className="ad-modal-input" type="password" placeholder={editAdminId ? 'Leave blank to keep unchanged' : 'Min 8 characters'} value={adminForm.password} onChange={e=>setAdminForm({...adminForm,password:e.target.value})}/>
               </div>
               <div className="ad-modal-footer">
                 <button type="button" className="ad-modal-cancel" onClick={()=>setShowAddAdmin(false)}>Cancel</button>
-                <button type="submit" className="ad-modal-save" disabled={savingAdmin}>{savingAdmin?'Adding…':'Add Admin'}</button>
+                <button type="submit" className="ad-modal-save" disabled={savingAdmin}>{savingAdmin ? 'Saving…' : (editAdminId ? 'Save Changes' : 'Add Admin')}</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* ══════════ ADD TENANT ADMIN MODAL ══════════ */}
+      {/* ══════════ ADD/EDIT TENANT ADMIN MODAL ══════════ */}
       {showAddTenantAdmin && (
         <div className="ad-modal-overlay" onClick={()=>setShowAddTenantAdmin(false)}>
           <div className="ad-modal" onClick={e=>e.stopPropagation()}>
             <div className="ad-modal-header">
               <div className="ad-modal-title-row">
                 <Users size={20} className="ad-modal-icon"/>
-                <h3 className="ad-modal-title">Add Tenant Admin</h3>
+                <h3 className="ad-modal-title">{editTaId ? 'Edit Tenant Admin' : 'Add Tenant Admin'}</h3>
               </div>
               <button className="ad-modal-close" onClick={()=>setShowAddTenantAdmin(false)}><X size={18}/></button>
             </div>
@@ -497,58 +453,19 @@ export default function AdminDashboard() {
                 <input className="ad-modal-input" placeholder="Acme Corp" value={taForm.companyName} onChange={e=>setTaForm({...taForm,companyName:e.target.value})}/>
               </div>
               <div className="ad-modal-field">
-                <label className="ad-modal-label">Company Logo <span className="ps-required">*</span></label>
+                <label className="ad-modal-label">Company Logo {!editTaId && <span className="ps-required">*</span>}</label>
                 <input className="ad-modal-input" type="file" accept="image/*" onChange={e=>setTaForm({...taForm,logo: e.target.files?.[0] || null})}/>
+                {editTaId && <span style={{fontSize:12,color:'#6b7280',marginTop:4}}>Leave blank to keep existing logo</span>}
               </div>
               <div className="ad-modal-footer">
                 <button type="button" className="ad-modal-cancel" onClick={()=>setShowAddTenantAdmin(false)}>Cancel</button>
-                <button type="submit" className="ad-modal-save" disabled={savingTA}>{savingTA?'Creating…':'Create Tenant Admin'}</button>
+                <button type="submit" className="ad-modal-save" disabled={savingTA}>{savingTA ? 'Saving…' : (editTaId ? 'Save Changes' : 'Create Tenant Admin')}</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* ══════════ ADD RECRUITER MODAL ══════════ */}
-      {showAddRecruiter && (
-        <div className="ad-modal-overlay" onClick={()=>setShowAddRecruiter(false)}>
-          <div className="ad-modal" onClick={e=>e.stopPropagation()}>
-            <div className="ad-modal-header">
-              <div className="ad-modal-title-row">
-                <Building2 size={20} className="ad-modal-icon"/>
-                <h3 className="ad-modal-title">Add Recruiter</h3>
-              </div>
-              <button className="ad-modal-close" onClick={()=>setShowAddRecruiter(false)}><X size={18}/></button>
-            </div>
-            <form onSubmit={handleAddRecruiter} className="ad-modal-body">
-              <div className="ad-modal-field">
-                <label className="ad-modal-label"><User size={13}/> Full Name <span className="ps-required">*</span></label>
-                <input className="ad-modal-input" placeholder="John Smith" value={recForm.name} onChange={e=>setRecForm({...recForm,name:e.target.value})}/>
-              </div>
-              <div className="ad-modal-field">
-                <label className="ad-modal-label"><Mail size={13}/> Company Email <span className="ps-required">*</span></label>
-                <input className="ad-modal-input" type="email" placeholder="john@company.com" value={recForm.companyEmail} onChange={e=>setRecForm({...recForm,companyEmail:e.target.value})}/>
-              </div>
-              <div className="ad-modal-field">
-                <label className="ad-modal-label"><Lock size={13}/> Password <span className="ps-required">*</span></label>
-                <input className="ad-modal-input" type="password" placeholder="Temporary password" value={recForm.password} onChange={e=>setRecForm({...recForm,password:e.target.value})}/>
-              </div>
-              <div className="ad-modal-field">
-                <label className="ad-modal-label"><Building2 size={13}/> Company Name <span className="ps-required">*</span></label>
-                <input className="ad-modal-input" placeholder="Acme Corp" value={recForm.companyName} onChange={e=>setRecForm({...recForm,companyName:e.target.value})}/>
-              </div>
-              <div className="ad-modal-field">
-                <label className="ad-modal-label"><Globe size={13}/> Company Website <span className="ps-optional">(optional)</span></label>
-                <input className="ad-modal-input" placeholder="https://acme.com" value={recForm.companyWebsite} onChange={e=>setRecForm({...recForm,companyWebsite:e.target.value})}/>
-              </div>
-              <div className="ad-modal-footer">
-                <button type="button" className="ad-modal-cancel" onClick={()=>setShowAddRecruiter(false)}>Cancel</button>
-                <button type="submit" className="ad-modal-save" disabled={savingRec}>{savingRec?'Creating…':'Create Recruiter'}</button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* ── Delete Challenge Confirmation Modal ── */}
       {deleteTarget && (
