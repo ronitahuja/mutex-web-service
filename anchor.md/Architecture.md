@@ -94,7 +94,7 @@ npm run dev
 `index.html`:
 
 - Sets the browser/document title and installed-web-app name to `Mutex`.
-- Uses `src/assets/logo.png` for the PNG favicon and Apple touch icon.
+- Uses `src/assets/logo.png` for versioned standard favicon, shortcut-icon, and Apple touch-icon declarations so browsers refresh stale favicon caches.
 - Keeps the browser theme color aligned with primary Mutex orange `#f97316`.
 
 `src/App.tsx`:
@@ -268,9 +268,10 @@ Non-responsibilities:
 
 - `src/assets/logo.png` is the canonical checked-in Mutex mark. It is a 1024×1024 RGBA PNG supplied by the user.
 - `src/components/BrandLogo.tsx` is the single React rendering boundary for that image. It imports the Vite-managed asset, supplies decorative empty alternative text when adjacent to the visible `mutex` wordmark, disables dragging, and applies `.mutex-brand-logo`.
+- `.mutex-brand-logo` and every product-mark wrapper provide a white backing. This preserves the PNG's intended white-and-orange appearance on charcoal, purple, IDE-dark, and light surfaces instead of letting an orange parent fill transparent pixels.
 - Active product-brand locations use `BrandLogo`: landing header/footer, public login, practice signup, tenant onboarding/invalid-link state, admin login, shared authenticated workspace shell, legacy shared navbar, and the IDE top bar.
 - Feature icons such as Problems, project details, editor tools, and the “VS Code Editor” feature continue using Lucide icons; a feature `Code2` icon is not the product logo.
-- `index.html` refers to `/src/assets/logo.png`; Vite processes and fingerprints the asset in production output.
+- `index.html` refers to `/src/assets/logo.png?v=20260719` for favicon declarations; Vite processes/fingerprints the asset for production, while the version query invalidates the prior browser cache during development/deployment transition.
 - Browser metadata uses `Mutex` while the visual wordmark intentionally remains lowercase `mutex` as part of the established identity.
 
 ## State Ownership

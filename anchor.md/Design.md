@@ -125,7 +125,7 @@
 
 ### Shell micro-specification
 
-- Brand control is a semantic home button: canonical PNG in a 32px square, 9px icon/text gap, 9px mark radius, orange fallback background, and lowercase 18px/800 wordmark with `-.02em` tracking.
+- Brand control is a semantic home button: canonical PNG on a white 32px square, 9px icon/text gap, 9px mark radius, and lowercase 18px/800 wordmark with `-.02em` tracking.
 - Navigation group labels are 10px bold uppercase with restrained tracking and muted gray. Navigation rows use 13px text, 8px radius, and 14px horizontal padding.
 - Active navigation uses light orange text plus a 3px × 20px orange indicator at the sidebar's left content edge; optional counts use compact neutral pill badges.
 - Sidebar footer identity uses a 34px circular orange-gradient initials avatar, a 12px single-line name, a 10.5px single-line email, and a 32px icon-only sign-out control.
@@ -230,11 +230,12 @@
 
 - Canonical brand image: `src/assets/logo.png`, 1024×1024 RGBA PNG. Do not redraw, recolor, substitute, or distort it during unrelated work.
 - Canonical renderer: `src/components/BrandLogo.tsx`. Reuse it for React brand locations instead of repeating image imports/markup.
-- Canonical browser identity: document/application title `Mutex`; PNG favicon and Apple touch icon both use `src/assets/logo.png`; browser theme color remains `#f97316`.
+- Canonical browser identity: document/application title `Mutex`; standard favicon, shortcut icon, and Apple touch icon use the versioned `src/assets/logo.png` URL; browser theme color remains `#f97316`.
 - Active brand placements are landing navigation/footer, public role login, practice signup, tenant onboarding and invalid-link view, platform-admin login, authenticated workspace sidebar, shared navbar, and IDE top bar.
 - The image fills its square wrapper with `object-fit: cover`, inherits wrapper radius, is non-draggable, and is decorative (`alt=""`) whenever the visible wordmark supplies the accessible name.
+- Every product-logo image and wrapper uses a white backing. The PNG's transparent areas must resolve to white on landing, login/signup, admin, sidebar, onboarding, and IDE surfaces; never restore an orange gradient behind the logo because that makes the mark appear as a solid orange tile.
 - Standard sizes: 36px landing/main-navigation mark, 22px landing-footer mark, 40px split-auth mark, 36px signup/admin/legacy-navbar mark, 32px shared-workspace mark, and 16px IDE mark.
-- Brand wrappers clip overflow and preserve their established radius. The supplied image already contains the Mutex orange/glow treatment; do not place another icon over it.
+- Brand wrappers clip overflow and preserve their established radius. The supplied image already contains the Mutex orange/glow treatment; do not place another icon or orange fill behind it.
 - Visible brand wordmark remains lowercase `mutex`; browser/tab/product metadata uses title case `Mutex`.
 - Lucide `Code2` remains valid for coding/project feature semantics, but it must not be used as a substitute product logo.
 - User identity uses generated initials, not uploaded profile photography. Derive stable uppercase initials from the display name with a safe fallback, and keep the same initials in sidebar, top bar, menu, and profile dialog.

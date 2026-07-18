@@ -92,7 +92,7 @@
     @apply flex justify-center items-center gap-2 mb-6 cursor-pointer;
   }
   .auth-logo-icon {
-    @apply w-9 h-9 overflow-hidden bg-orange-500 text-white p-0 rounded-lg shadow-sm;
+    @apply w-9 h-9 overflow-hidden bg-white p-0 rounded-lg shadow-sm;
   }
   .auth-logo-text {
     @apply text-2xl font-bold text-gray-900 tracking-tight;
@@ -300,6 +300,7 @@
   width: 100%;
   height: 100%;
   border-radius: inherit;
+  background: #fff;
   object-fit: cover;
   user-select: none;
 }
@@ -311,6 +312,7 @@
   flex: 0 0 auto;
   overflow: hidden;
   border-radius: 9px;
+  background: #fff;
   box-shadow: 0 3px 10px rgba(249, 115, 22, .24);
 }
 
@@ -363,7 +365,7 @@
   border-radius: 9px;
   overflow: hidden;
   color: #fff;
-  background: linear-gradient(135deg, #f97316, #ea580c);
+  background: #fff;
 }
 .mw-brand-name { font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
 
@@ -653,7 +655,7 @@
 .login-brand-icon {
   width: 40px;
   height: 40px;
-  background: linear-gradient(135deg, #f97316, #fb923c);
+  background: #fff;
   border-radius: 10px;
   overflow: hidden;
   display: flex;
@@ -977,7 +979,7 @@
   -webkit-app-region: no-drag;
 }
 .vscode-brand:hover { color: #ffffff; }
-.vscode-brand-logo { width: 16px; height: 16px; flex: 0 0 auto; border-radius: 4px; }
+.vscode-brand-logo { width: 16px; height: 16px; flex: 0 0 auto; border-radius: 4px; background: #fff; }
 .vscode-brand-text { font-size: 13px; font-weight: 700; }
 
 .vscode-topbar-sep {
@@ -2643,7 +2645,7 @@
 .adl-brand-icon {
   width: 36px; height: 36px; border-radius: 9px;
   overflow: hidden;
-  background: linear-gradient(135deg,#f97316,#ea580c);
+  background: #fff;
   display: flex; align-items: center; justify-content: center; color: #fff;
 }
 .adl-brand-text { font-size: 20px; font-weight: 800; color: #fff; letter-spacing: -.01em; }
