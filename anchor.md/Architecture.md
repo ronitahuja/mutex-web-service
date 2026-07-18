@@ -66,7 +66,7 @@ src/
 ├── App.tsx              (main router)
 ├── App.css              (app-level styles)
 ├── index.css            (Tailwind directives + components.css import)
-├── components.css       (2599 lines of @layer components design system)
+├── components.css       (shared primitives, workspace shell, auth, IDE, and feature styles)
 ├── main.tsx             (React entry point)
 ```
 

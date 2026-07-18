@@ -9,6 +9,17 @@
 - **Stack**: React 19, TypeScript 6, Vite 8, Tailwind CSS, Zustand, TanStack React Query, Monaco Editor, and xterm.js.
 - **Architecture**: Service-layer API access, Zustand for client state, React Query for server state, JWT persistence, and a VS Code-style interview/editor experience.
 
+## Mandatory Visual Memory
+
+- Read `anchor.md/Design.md` completely before every UI/layout task; it contains the durable color, typography, spacing, component, responsive, accessibility, and page-shell contract.
+- Preserve the existing Mutex identity unless the user explicitly requests a theme redesign: orange (`#f97316`/`#ea580c`) is the only primary brand/action color, the dashboard sidebar is charcoal (`#111827`), the dashboard canvas is light gray (`#f7f8fa`), and cards/menus/dialogs are white with gray borders.
+- A request to copy or reference another product's arrangement authorizes structure only. It does not authorize copying that product's colors, typography, assets, theme behavior, or components.
+- The IDE is an intentional dark VS Code-like exception and must not be used as the dashboard palette.
+- Primary actions remain orange for every role. Red is destructive/error only, green is success/status only, amber is warning/status only, and existing admin purple/IDE blue accents stay confined to their current semantic areas.
+- The shared dashboard geometry is fixed unless explicitly redesigned: 260px desktop sidebar, 70px sticky top bar, 1500px content maximum, drawer breakpoint at 980px, and compact mobile treatment at 640px.
+- Sidebar order remains Mutex brand → navigation → signed-in profile; never restore the redundant role/workspace card beneath the logo.
+- The top-right initials must remain a functional account menu with real Edit profile and Sign out actions for every dashboard role.
+
 ## Backend and Local Development Context
 
 - The backend repository is the sibling directory `../mutex-backend-service`.
@@ -50,6 +61,7 @@ npm run dev
 - Converted the top-right initials into a responsive account menu for all four dashboard roles. It shows account identity and role, supports outside-click/Escape dismissal, and provides working Edit profile and Sign out actions.
 - Added the shared edit-profile dialog to `WorkspaceShell`; name changes persist through the correct role API and immediately update the appropriate Zustand/dashboard state. Login email is intentionally read-only.
 - Extended frontend user typing and auth stores for tenant-admin identity plus in-session profile refreshes.
+- Expanded `Design.md` into the canonical visual handoff with exact color roles, typography, spacing, radii, shell measurements, responsive breakpoints, account controls, auth/IDE exceptions, accessibility, and preservation checklist.
 - Verified the arrangement changes with a successful `npm run build`; Vite still reports the existing large-chunk advisory.
 
 ## Next Steps
@@ -60,12 +72,12 @@ npm run dev
 - Consider removing the hardcoded backend URL from `adminAuthService.ts` in a dedicated task.
 - Complete screen-proctoring integration.
 - Implement real-time code synchronization.
-- Build the analytics dashboard and add dark mode.
+- Build the analytics dashboard. Dark mode remains a planned product phase only; do not implement or alter the current theme without an explicit theme task.
 
 ## Known Issues
 
 - `src/services/adminAuthService.ts` hardcodes `http://localhost:8080`, so changing the backend port through `VITE_API_BASE_URL` does not currently update every frontend request.
-- The production bundle is approximately 937 kB before gzip and triggers Vite's chunk-size advisory; route-level code splitting remains future work.
+- The production bundle is approximately 942 kB before gzip and triggers Vite's chunk-size advisory; route-level code splitting remains future work.
 
 ## Last Updated
 

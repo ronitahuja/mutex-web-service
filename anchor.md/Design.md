@@ -1,80 +1,178 @@
 # Frontend Design Standards
 
-## Tailwind Configuration
-- v3 default config
-- Content paths: `["./index.html", "./src/**/*.{js,ts,jsx,tsx}"]`
-- No custom theme extensions
+> **Mandatory visual handoff:** Read this entire file before changing any frontend layout or styling. The existing Mutex theme is a product constraint. A request to rearrange a page does not authorize changing colors, typography, component styling, or theme behavior.
 
-## Design System (components.css @layer components)
-- **Color palette**:
-  - Primary: `orange-600`
-  - Background: `gray-50`
-  - Text: `gray-900`
-  - Danger: `red-600`
-  - Accent: `amber-500`
-- **Buttons**:
-  - `.btn-primary` (`bg-orange-600 hover:bg-orange-700`)
-  - `.btn-secondary`
-  - `.btn-ghost`
-  - `.btn-danger`
-  - Sizes: `.btn-sm`, `.btn-md`, `.btn-lg`
-- **Inputs**:
-  - `.input-field` (`border-gray-300`, `focus:border-orange-500/ring-orange-500`)
-- **Auth cards**:
-  - `.auth-card` (white bg, rounded-2xl, shadow-xl, orange gradient top border)
-- **VS Code layout**:
-  - CSS grid-based IDE layout classes
+## Sources of Truth
+
+- `src/components.css` is the implementation source of truth for shared visual styles and feature-specific CSS.
+- `tailwind.config.js` uses Tailwind's default palette with no custom theme extension.
+- `src/components/Layout/WorkspaceShell.tsx` defines the authenticated dashboard hierarchy and account interaction.
+- This document records the stable design intent. If implementation and documentation intentionally change, update both in the same task.
+
+## Brand and Theme Identity
+
+- Mutex uses a light application theme with a dark charcoal navigation surface and orange brand/action accents.
+- The authenticated dashboard is not a dark-mode interface: its page canvas is light, content surfaces are white, and only the persistent sidebar is dark.
+- The coding IDE is intentionally a separate VS Code-like dark workspace. Do not apply its dark palette to dashboards or apply the dashboard palette to the IDE.
+- Centralis was used only as a reference for sidebar/topbar/content arrangement. Never copy Centralis teal/gold colors, Playfair typography, illustrations, assets, command palette, dark-mode system, or product content.
+- Do not introduce a new palette, gradients unrelated to the existing orange brand, tenant colors, or arbitrary hardcoded primary-button colors unless the user explicitly requests a theme redesign.
+
+## Canonical Color Roles
+
+### Orange brand and actions
+
+- `#f97316` — main Mutex orange: primary actions, active navigation indicator, focus border/ring, links, icons, and key accents.
+- `#ea580c` — stronger orange: brand gradient endpoint and stronger primary-button treatment.
+- `#c2410c` — dark orange hover state where the existing admin controls use it.
+- `#fb923c` — light orange: avatar/brand gradient endpoint and active sidebar text.
+- `#fff7ed` — very light orange interaction background for selected/hovered account controls.
+- `#fed7aa` — light orange focus/hover border.
+- Standard Tailwind primary buttons remain `orange-600` with `orange-700` hover and `orange-500` focus ring.
+
+### Neutral foundation
+
+- `#111827` — charcoal sidebar, strongest headings, and primary text.
+- `#1f2937` — sidebar border and sidebar-item hover surface.
+- `#374151` / `#4b5563` — strong secondary text and controls.
+- `#6b7280` — ordinary secondary text, descriptions, and inactive icons.
+- `#9ca3af` — muted labels, metadata, placeholders, and inactive sidebar text.
+- `#d1d5db` — stronger form/control borders.
+- `#e5e7eb` — standard borders and separators.
+- `#f3f4f6` — subtle fills, dividers, disabled/read-only context, and row separators.
+- `#f7f8fa` — authenticated workspace page canvas.
+- `#f9fafb` — table headers, secondary panels, and read-only fields.
+- `#ffffff` — cards, menus, dialogs, top bar, and form surfaces.
+
+### Semantic states
+
+- Danger: `#dc2626` or `#ef4444` on `#fef2f2`; destructive actions alone may use red.
+- Success/easy/online: `#16a34a` or `#22c55e` on `#dcfce7` where an existing status needs it.
+- Warning/medium/draft: `#d97706` or `#92400e` on `#fef3c7`.
+- Admin-only purple accents such as `#a78bfa` are limited to the existing admin identity/seed treatment; they are not general primary colors.
+- IDE blue such as `#0078d4` belongs only to the VS Code-like editor/copilot workspace.
+
+## Non-Negotiable Color Rules
+
+- Primary buttons must stay orange. Do not make primary actions green, blue, purple, red, teal, or black.
+- Red is reserved for destructive/error actions; green is reserved for success/status; amber is reserved for warning/status.
+- White cards on the light gray canvas use gray borders rather than colored outlines.
+- Hover/focus states should tint the existing role color; they must not introduce another brand color.
+- Reuse existing utilities/classes and CSS values. Do not scatter new hardcoded hex codes when an established class or role already exists.
 
 ## Typography
-- System font stack (font-sans via Tailwind default)
 
-## Icons
-- `lucide-react` library exclusively
+- Dashboard/auth font stack: `'Inter', 'Segoe UI', system-ui, sans-serif`; Tailwind's default sans stack remains acceptable in shared primitives.
+- IDE/editor UI may use `'Segoe UI'`, system fonts, and the established monospace stacks (`Cascadia Code`, `Consolas`, `JetBrains Mono`, `Fira Code`) for code/path content.
+- Brand wordmark: compact, bold/extra-bold, lowercase `mutex`.
+- Dashboard page titles are strong and compact; body text is neutral and readable; small navigation/eyebrow labels may use uppercase with restrained letter spacing.
+- Do not add decorative serif/display fonts or import another product's typography.
 
-## Notifications
-- `react-hot-toast`, position top-center
+## Shape, Spacing, Borders, and Elevation
 
-## Theming
-- No dark mode currently (bg-gray-50/text-gray-900 light theme only)
+- Use a compact 4/8px-oriented spacing rhythm. Common gaps/padding are 4, 8, 12, 16, 20, 24, and 28px.
+- Standard controls use roughly 8–10px radii; cards/tables use 12px; account menus use 13px; dialogs/auth cards use 14–16px.
+- Standard surface border: 1px solid `#e5e7eb`; form borders may use `#d1d5db`.
+- Cards and tables are primarily separated by borders and spacing, not heavy shadows.
+- Menus/dialogs may use restrained layered shadows because they float above content.
+- Focus treatment uses orange border plus a soft translucent orange ring; keyboard focus must remain visible.
+- Motion should be subtle and fast, normally about 120–220ms. Avoid decorative or slow animation.
 
-## UI Component Library
-- Custom-built in `components/ui/` (Badge, Button, Input, Modal, Spinner, Tabs, Tooltip)
-- NOT using shadcn/MUI/Ant
+## Buttons and Controls
+
+- Shared primitives: `.btn`, `.btn-primary`, `.btn-secondary`, `.btn-ghost`, `.btn-danger`, and `.btn-sm/.btn-md/.btn-lg`.
+- Feature primary controls such as `.rd-create-btn`, `.ad-create-btn`, `.lc-premium-btn`, and `.lf-submit` preserve their existing orange treatment.
+- Primary buttons use white text, medium/semibold weight, and an orange background or the established orange gradient.
+- Secondary/cancel buttons use white or gray surfaces with neutral borders/text.
+- Icon-only buttons require an accessible label/title and visible hover/focus state.
+- Disabled controls reduce opacity and must not appear interactive.
+
+## Inputs and Forms
+
+- Standard input surface is white with gray border, dark text, muted placeholder, and orange focus border/ring.
+- Inputs normally use 8–10px radius and compact 40–44px height equivalents.
+- Labels are concise, neutral, and placed above inputs; helper/error copy sits below the field.
+- Read-only fields use a subtle gray surface and must be visually distinct from editable inputs.
+- Validation errors use the established red semantic colors; do not expose raw server traces or environment details.
+
+## Cards, Tables, and Empty States
+
+- Dashboard cards/tables use white surfaces, `#e5e7eb` borders, and approximately 12px radius.
+- Table headers use a subtle `#f9fafb` fill, small semibold labels, and restrained uppercase letter spacing where already present.
+- Row hover uses a very light neutral fill; selected/active navigation uses the orange tint.
+- Empty states should reuse existing icons, typography, and the same orange primary action—not invent another visual system.
+- Preserve existing page-specific cards, filters, tables, modals, wording, and feature behavior when a task changes arrangement only.
+
+## Authenticated Workspace Shell
+
+- Shared component: `components/Layout/WorkspaceShell.tsx`.
+- Desktop sidebar: fixed left, 260px wide, dark `#111827`, 18px/14px internal padding.
+- Sidebar order is always Mutex brand → navigation sections → signed-in profile. Never add a duplicate role/workspace card beneath the logo.
+- Desktop top bar: sticky, 70px high, white/translucent surface, 28px horizontal padding, gray bottom border.
+- Content canvas: centered, maximum width 1500px, with `26px 28px 48px` padding.
+- Role/page context belongs in the top-bar eyebrow/title; role-specific primary actions belong in `topbarActions`.
+- Practice, recruiter, tenant-admin, and platform-admin dashboards use this shell. Public auth/marketing, onboarding, interview entry, IDE, project settings, and template editor retain specialized layouts.
+
+## Responsive Behavior
+
+- At `980px` and below, the fixed sidebar becomes an off-canvas drawer with menu button and dark scrim; main content uses the full width.
+- At `640px` and below, the top bar becomes 64px high, horizontal padding becomes 16px, the eyebrow is hidden, content padding becomes `20px 16px 36px`, and the account menu is viewport-positioned.
+- Preserve access to navigation, top-bar actions, account menu, and sign-out on smaller screens.
+- Do not solve responsive problems by removing core actions or changing the theme.
+
+## Account Menu and Dialog
+
+- The top-right initials are a real account-menu button, never a decorative-only avatar.
+- Account menu width is 286px on desktop and is constrained to the mobile viewport.
+- Menu shows current name, login email, role label, Edit profile, and Sign out. Do not add fake settings/profile destinations.
+- Menu exposes `aria-haspopup`, `aria-expanded`, menu roles, visible focus, outside-click dismissal, and Escape dismissal.
+- Edit profile uses the shared dialog (maximum width 480px), validates a trimmed 2–120 character display name, persists before closing, and keeps login email read-only.
+- Sign out calls the owning role's real logout handler and route redirect.
+
+## Public Authentication Layout
+
+- Login uses the established professional split layout: dark charcoal brand/story panel and light form panel.
+- The brand and submit controls use the existing orange gradient; input focus remains orange.
+- Role switching changes content/behavior, not the core theme.
+- Tenant-admin access remains a direct-role login flow rather than introducing another public navigation treatment without product approval.
+
+## IDE Exception
+
+- The IDE intentionally uses VS Code-like dark surfaces (`#1e1e1e` family), editor-specific grays, monospace typography, and limited IDE blue (`#0078d4`).
+- Keep IDE density, panels, terminal, editor, file tree, and copilot treatment separate from dashboard layout rules.
+- Do not recolor the IDE orange globally; orange remains the Mutex brand/accent, while editor controls retain their established workspace semantics.
+
+## Icons, Feedback, and Accessibility
+
+- Use `lucide-react` exclusively for UI icons unless reusing an existing product asset.
+- Use `react-hot-toast` for transient success/error feedback, currently positioned top-center.
+- Interactive elements require semantic buttons/links, accessible names, keyboard access, visible focus, and appropriate disabled/loading states.
+- Dialogs require `role="dialog"`, `aria-modal`, a labelled title, Escape handling, and safe backdrop behavior.
+- Never represent a working action with a decorative element or add clickable controls with no implementation.
+
+## UI Component Strategy
+
+- Reuse custom primitives in `components/ui/` (Badge, Button, Input, Modal, Spinner, Tabs, Tooltip) and existing feature classes.
+- Do not introduce shadcn, MUI, Ant Design, another component system, or a new UI dependency without explicit approval.
+- Use functional React components and typed props. Put reusable styles in `components.css`; avoid CSS-in-JS and new inline styling.
 
 ## Backend-Connected Experience
 
-- API loading, empty, error, and reconnecting states must use the existing design-system components and notification patterns.
-- Do not hide backend connectivity failures by changing URLs ad hoc; diagnose whether the local backend is available at `http://localhost:8080`.
-- New API-facing components must call the `services/` layer rather than constructing backend URLs directly.
-- New real-time features must reuse the established WebSocket hooks/patterns and derive their backend origin from shared configuration.
-- Error messages shown to users must remain actionable without exposing environment values, stack traces, tokens, or infrastructure internals.
+- API loading, empty, error, and reconnecting states use existing design-system components and notification patterns.
+- API-facing components call the `services/` layer rather than constructing backend URLs directly.
+- New real-time features reuse established WebSocket hooks/patterns and shared backend configuration.
+- If the frontend cannot reach the API, diagnose the backend at `http://localhost:8080`; do not change the visual experience or URLs ad hoc.
+- Error copy must be actionable without exposing stack traces, tokens, credentials, or infrastructure internals.
 
-## Full-Stack Development Design Constraint
+## Final Preservation Checklist
 
-- The normal visual-development setup is Vite locally plus the sibling backend on `localhost:8080`.
-- Backend dependency containers are not part of the frontend UX or repository and must not be represented as frontend-owned configuration.
-- Preserve responsive behavior and the orange primary-action system when adding status, retry, or connection controls.
+Before completing any frontend visual task, verify:
 
-## Page Arrangement Contract
-
-- Authenticated dashboards use a persistent workspace sidebar, sticky contextual top bar, and one centered content canvas.
-- Navigation that previously lived in separate dashboard headers belongs in the shared sidebar; primary page actions belong in the contextual top bar.
-- Do not place a separate role/workspace identity card below the Mutex sidebar brand; the top-bar eyebrow and title already provide that context.
-- Preserve each page's existing cards, filters, tables, modals, wording, spacing scale, and feature behavior inside the content canvas.
-- Centralis is a structural reference only. Do not copy its teal/gold colors, Playfair typography, dark-mode implementation, illustrations, command palette, or product-specific content.
-- Keep Mutex's dark navigation surface, orange active/accent color, gray page background, existing font stack, and current component classes.
-- Public auth/marketing pages and dense task workspaces such as the IDE may use arrangements optimized for their purpose rather than the dashboard shell.
-
-## Account Menu Contract
-
-- Every dashboard shell shows the signed-in initials as a real button in the top-right corner, not a decorative avatar.
-- The dropdown shows the current name, login email, role label, Edit profile, and Sign out using the existing Mutex gray/orange visual language.
-- Menus must expose `aria-haspopup`, `aria-expanded`, menu roles, Escape dismissal, outside-click dismissal, and visible keyboard focus.
-- Edit profile uses the shared modal, validates a trimmed display name between 2 and 120 characters, persists it before closing, and leaves email read-only.
-- Sign out must call the role page's real logout handler and redirect to the appropriate public/login route. Do not add placeholder account or settings actions.
-
-## IMPORTANT RULE
-Primary buttons MUST remain orange (using `.btn-primary` / `bg-orange-600`). Do NOT change to green, red, or arbitrary colors.
+- Mutex orange remains the only primary-action/brand accent.
+- Dashboard sidebar remains dark; canvas remains light; cards remain white.
+- Typography, radii, borders, spacing, and icons match existing patterns.
+- Arrangement-only work did not alter theme or page behavior.
+- All roles retain responsive navigation and account controls.
+- No fake route/action, new palette, or unapproved UI dependency was introduced.
 
 ## Last Updated
 
