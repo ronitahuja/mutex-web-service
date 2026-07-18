@@ -102,12 +102,14 @@
 - Preserve existing typography, spacing, radii, borders, shadows, and motion.
 - Arrangement-only changes preserve theme and page behavior.
 - `src/assets/logo.png` is the canonical Mutex product mark; render it through `BrandLogo.tsx` in React brand locations.
-- Keep document/application title `Mutex`, favicon/shortcut/Apple touch icon on the canonical versioned PNG URL, and browser theme color on Mutex orange.
+- Keep document title `Mutex — Real-world coding, proven talent`, installed/application name `Mutex`, and browser theme color on Mutex orange.
+- Generate favicon/shortcut/Apple touch/manifest icons only from `src/assets/logo.png` via `scripts/generate-favicon.mjs`; do not substitute another icon format or visual source merely to work around browser caching.
 - Preserve lowercase visible `mutex` wordmark and title-case browser/product metadata.
 - Do not replace the product mark with Lucide `Code2`; reserve that icon for coding/project feature semantics.
 - Do not distort, recolor, redraw, stretch, or layer another symbol over the supplied logo.
 - Keep a white background on `.mutex-brand-logo` and all product-mark wrappers; never use an orange gradient behind the transparent PNG.
-- When the favicon asset changes, update its explicit version query so browser caches fetch the new identity.
+- When the canonical logo intentionally changes, regenerate the complete public icon set and verify public/build/live bytes. Change icon filenames or an explicit version only when a deliberate cache transition is required.
+- A stale browser favicon does not prove the served asset is wrong. Inspect the target browser cache/network/application state before modifying the canonical logo chain, and never claim visual resolution without target-browser confirmation.
 - Do not delete legacy asset files merely because they are no longer referenced unless cleanup is explicitly in scope.
 - Do not copy Centralis or any reference site's visual identity.
 - Dark mode/theming requires an explicit product task.

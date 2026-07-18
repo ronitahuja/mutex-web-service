@@ -26,7 +26,7 @@
 
 - `anchor.md/Design.md` is the canonical visual manual and must be read completely before any layout/style task.
 - Mutex dashboard identity: orange primary/brand (`#f97316`, `#ea580c`), charcoal sidebar (`#111827`), light gray canvas (`#f7f8fa`), white surfaces, gray borders, dark neutral text.
-- Canonical product mark is `src/assets/logo.png`; render it through `components/BrandLogo.tsx` on a white backing. Browser title/application name is `Mutex`, and versioned favicon/shortcut/touch-icon declarations use the same PNG.
+- Canonical product mark is `src/assets/logo.png`; render it through `components/BrandLogo.tsx` on a white backing. Browser title is `Mutex — Real-world coding, proven talent`, application name is `Mutex`, and every favicon/touch/manifest derivative is generated only from this PNG.
 - Primary actions stay orange for every role. Red is destructive/error only; green is success/status only; amber is warning/status only; existing admin purple and IDE blue remain local semantic exceptions.
 - The dashboard is light with a dark sidebar. The IDE is a separate VS Code-like dark workspace and must not be used as the dashboard theme.
 - Referencing another product authorizes only the requested structural inspiration. Do not copy its color scheme, fonts, assets, theme behavior, or component identity.
@@ -111,10 +111,14 @@ npm run dev
 - Expanded frontend `Design.md` into a detailed visual system manual.
 - Expanded all anchor files into detailed operating documentation based on direct code audit.
 - Replaced product-brand `Code2` placeholders with the user-supplied `logo.png` across landing, login/signup, onboarding, admin, authenticated shell, shared navbar, and IDE locations while retaining Lucide code icons for feature semantics.
-- Changed the browser title from the placeholder `frontend` to `Mutex`; favicon and Apple touch icon now use the canonical PNG, with orange browser theme metadata.
+- Changed the browser title from the placeholder `frontend` to `Mutex`, then to the final Centralis-style descriptive title `Mutex — Real-world coding, proven talent`; installed/application metadata remains `Mutex`.
 - Centralized React logo output in `BrandLogo.tsx` so future pages do not drift to other marks.
 - Corrected login/signup/admin/sidebar/IDE logo backgrounds from orange gradients to white so transparent PNG regions retain the same white-and-orange appearance as the landing page.
-- Added explicit standard favicon plus shortcut-icon declarations and a versioned logo URL to invalidate stale browser favicon caches.
+- Replaced the earlier direct/versioned-logo favicon attempt with dedicated public icon files generated from the exact canonical logo: 16×16/32×32 PNG favicons, multi-size ICO, 180×180 touch icon, and 192×192/512×512 manifest icons.
+- Added `scripts/generate-favicon.mjs` and `public/site.webmanifest`; the generator leaves the source logo untouched and composites transparent regions on white before resizing/package generation.
+- Put new Mutex-specific PNG filenames first in `index.html`, with ICO retained as shortcut icon, plus product description/application metadata matching the landing product.
+- Verified `npm run build`, verified generated public and `dist` icon hashes match, and verified the running Vite server returned the same 32×32 PNG bytes.
+- User still saw the old favicon in the target browser even though the current title and served icon paths were confirmed. Favicon cache diagnosis was explicitly deferred; do not swap in any other logo or claim the browser-visible issue is resolved without target-browser confirmation.
 
 ## Current Verification Baseline
 
@@ -159,6 +163,13 @@ npm run dev
 - Dashboard notification bell has no implemented notification panel/destination.
 - Do not add more visible controls without functional behavior.
 
+### Browser identity cache observation
+
+- Current HTML declares `/mutex-favicon-32x32.png`, `/mutex-favicon-16x16.png`, `/favicon.ico`, `/apple-touch-icon.png`, and `/site.webmanifest`.
+- The generated icons visibly contain the exact white-and-orange Mutex mark, public/dist hashes match, and the live Vite response matches the public 32×32 file.
+- The user's browser continued showing its prior favicon. If this is revisited, inspect the target browser's Network/Application/Storage favicon behavior and browser profile/site cache before changing assets again.
+- The user chose to leave the visual cache issue for now. Do not continue favicon experiments unless asked.
+
 ### Maintainability/testing
 
 - Several pages are very large and mix fetching, mutations, state, forms, and rendering.
@@ -189,6 +200,7 @@ npm run dev
 - Admin request → admin pages/services/store/guard, backend admin controllers/security.
 - API mismatch → change and verify both repositories together.
 - Startup issue → backend run script/Compose/config; do not edit frontend UI to mask it.
+- Browser title/favicon issue → `index.html`, `public/site.webmanifest`, `scripts/generate-favicon.mjs`, generated public assets, and target-browser cache/network inspection; never substitute a different product mark.
 
 ## Completion Handoff Checklist
 

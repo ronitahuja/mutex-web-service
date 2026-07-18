@@ -8,7 +8,7 @@
 - `tailwind.config.js` uses Tailwind's default palette with no custom theme extension.
 - `src/components/Layout/WorkspaceShell.tsx` defines the authenticated dashboard hierarchy and account interaction.
 - `src/assets/logo.png` is the canonical product mark; `src/components/BrandLogo.tsx` is the canonical React renderer.
-- `index.html` owns browser name/favicon metadata and must remain aligned with the same asset and product name.
+- `index.html` owns browser name/favicon/manifest metadata, while `scripts/generate-favicon.mjs` owns reproducible browser-icon derivatives. Both must remain aligned with the canonical asset and product name.
 - This document records the stable design intent. If implementation and documentation intentionally change, update both in the same task.
 
 ## Brand and Theme Identity
@@ -230,7 +230,10 @@
 
 - Canonical brand image: `src/assets/logo.png`, 1024×1024 RGBA PNG. Do not redraw, recolor, substitute, or distort it during unrelated work.
 - Canonical renderer: `src/components/BrandLogo.tsx`. Reuse it for React brand locations instead of repeating image imports/markup.
-- Canonical browser identity: document/application title `Mutex`; standard favicon, shortcut icon, and Apple touch icon use the versioned `src/assets/logo.png` URL; browser theme color remains `#f97316`.
+- Canonical browser identity: document title `Mutex — Real-world coding, proven talent`; installed/application name `Mutex`; browser theme color `#f97316`; visible UI wordmark lowercase `mutex`.
+- Browser icons must be derived only from `src/assets/logo.png`. The current generated set is 16×16 and 32×32 Mutex-specific PNG favicons, a multi-size ICO, a 180×180 Apple touch icon, and 192×192/512×512 installed-app icons referenced by `site.webmanifest`.
+- `scripts/generate-favicon.mjs` is the canonical generation path. It validates the source PNG, leaves it untouched, composites transparent regions on white, resizes through macOS `/usr/bin/sips`, and builds the ICO from PNG payloads at 16, 32, 48, 64, 128, and 256 pixels.
+- `index.html` lists the dedicated Mutex PNG paths before the ICO shortcut declaration. Do not replace them with an SVG, emoji, Lucide icon, generated letter tile, or unrelated asset.
 - Active brand placements are landing navigation/footer, public role login, practice signup, tenant onboarding and invalid-link view, platform-admin login, authenticated workspace sidebar, shared navbar, and IDE top bar.
 - The image fills its square wrapper with `object-fit: cover`, inherits wrapper radius, is non-draggable, and is decorative (`alt=""`) whenever the visible wordmark supplies the accessible name.
 - Every product-logo image and wrapper uses a white backing. The PNG's transparent areas must resolve to white on landing, login/signup, admin, sidebar, onboarding, and IDE surfaces; never restore an orange gradient behind the logo because that makes the mark appear as a solid orange tile.
@@ -241,6 +244,7 @@
 - User identity uses generated initials, not uploaded profile photography. Derive stable uppercase initials from the display name with a safe fallback, and keep the same initials in sidebar, top bar, menu, and profile dialog.
 - Tenant logos are organization data served by the backend; preserve aspect ratio, constrain dimensions, provide a fallback, and never expose a host filesystem path.
 - `public/favicon.svg` is legacy and intentionally not referenced. Confirm imports/usages before deleting legacy assets in a separate cleanup.
+- Browser favicon caches can remain stale independently of application HTML. The latest live server returned the correct generated Mutex icon while the user's browser still displayed its old cached icon. Preserve the correct asset chain and treat future cache diagnosis as a browser-specific verification task rather than redesigning the mark.
 
 ## UI Component Strategy
 

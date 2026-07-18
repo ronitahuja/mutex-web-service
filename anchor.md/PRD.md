@@ -212,7 +212,9 @@ Mutex is a B2B/B2C coding-practice and technical-interview platform centered on 
 ## Visual and Interaction Requirements
 
 - Full requirements are mandatory in `Design.md`.
-- Product identity uses the supplied canonical `src/assets/logo.png` everywhere a Mutex brand mark is shown. Browser/tab/application name is `Mutex`, and versioned favicon/shortcut/touch-icon declarations use that same image.
+- Product identity uses the supplied canonical `src/assets/logo.png` everywhere a Mutex brand mark is shown. Browser/tab/application name is `Mutex`; favicon, shortcut-icon, touch-icon, and installed-app assets are generated only from that same source image.
+- Browser metadata uses the title `Mutex — Real-world coding, proven talent`, application names `Mutex`, the established product description, and Mutex orange `#f97316` as the theme color.
+- Browser-icon output consists of dedicated 16×16 and 32×32 PNGs, a multi-size ICO, a 180×180 Apple touch icon, 192×192 and 512×512 manifest icons, and `site.webmanifest`. Transparent source regions are composited on white so the mark remains white-and-orange at browser-icon sizes.
 - Visible wordmark remains lowercase `mutex`; title-case `Mutex` is used in browser metadata and prose. Feature coding icons must not be mistaken for or substituted as the product logo.
 - Dashboard theme: orange brand/actions, charcoal sidebar, light gray canvas, white surfaces, neutral typography/borders.
 - IDE remains a separate dark VS Code-like workspace.
@@ -278,6 +280,7 @@ Mutex is a B2B/B2C coding-practice and technical-interview platform centered on 
 - Large bundle advisory.
 - Full lint baseline is not green.
 - Real-time/security hardening and analytics are incomplete.
+- The generated favicon files and live dev-server responses have been byte-verified, but the user's current browser continued displaying its previously cached favicon. Treat visual favicon refresh as unresolved browser/cache behavior, not permission to substitute another mark.
 
 ## Out of Scope Without Explicit Request
 

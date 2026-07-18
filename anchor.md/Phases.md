@@ -116,8 +116,9 @@ Delivered:
 - Duplicate workspace card removed.
 - Functional account menu, edit-profile dialog, and role logout.
 - Canonical user-supplied Mutex PNG rendered through one shared component across dashboard/public/admin/onboarding/IDE brand locations.
-- Browser title/application name set to `Mutex`; canonical PNG used for favicon and Apple touch icon.
-- Logo backing normalized to white on every surface; favicon declarations versioned and expanded with shortcut-icon support to defeat stale browser caching.
+- Browser title set to `Mutex — Real-world coding, proven talent`; application/installed name remains `Mutex`.
+- Logo backing normalized to white on every surface; a reproducible generator now derives dedicated favicon PNGs, a multi-size ICO, Apple touch icon, manifest icons, and `site.webmanifest` from the canonical PNG.
+- Browser declarations use new Mutex-specific PNG paths first and retain the ICO shortcut path. The generated/live files are verified, but the user's browser continued showing a stale icon, so browser-visible favicon refresh remains an unresolved cache observation.
 - Comprehensive visual handoff in Design.md.
 
 ### Phase 8 — Screen proctoring and monitoring — IN PROGRESS
@@ -172,8 +173,9 @@ Required to complete:
 - `COMPLETED`: two-terminal full-stack startup contract.
 - `COMPLETED`: anchor documentation expanded for future sessions.
 - `COMPLETED`: shared workspace shell/account controls.
-- `COMPLETED`: canonical logo, favicon, and `Mutex` browser identity adoption.
-- `COMPLETED`: cross-surface white/orange logo consistency and favicon cache refresh correction.
+- `COMPLETED`: canonical logo and `Mutex` browser identity adoption across application surfaces and metadata.
+- `COMPLETED`: reproducible white-backed PNG/ICO/touch/manifest icon generation and live/build asset verification.
+- `BLOCKED/DEBT`: target-browser favicon remained stale despite correct new asset paths and byte-verified server output; browser-specific cache verification is deferred at the user's request.
 - `BLOCKED/DEBT`: consolidate all API origins.
 - `BLOCKED/DEBT`: reconcile frontend/backend endpoint drift.
 - `BLOCKED/DEBT`: apply non-admin route guards.

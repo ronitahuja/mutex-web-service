@@ -38,6 +38,7 @@
 | `npm run build` | Run TypeScript project build, then optimized Vite build | Required for cross-cutting TS/UI/service changes |
 | `npm run lint` | Run ESLint across the repository | Use to measure lint status; existing files contain known debt |
 | `npm run preview` | Serve the production bundle locally | Production-bundle inspection |
+| `node scripts/generate-favicon.mjs` | Regenerate all browser/install icon files from `src/assets/logo.png` | Run only when the canonical logo or generated outputs intentionally change; requires macOS `/usr/bin/sips` |
 
 - `vite.config.ts` currently adds only the React plugin; there is no Vite proxy or route-specific build configuration.
 - `tailwind.config.js` scans `index.html` and `src/**/*.{js,ts,jsx,tsx}` and has no theme extension/plugins.
@@ -93,9 +94,9 @@ npm run dev
 
 `index.html`:
 
-- Sets the browser/document title and installed-web-app name to `Mutex`.
-- Uses `src/assets/logo.png` for versioned standard favicon, shortcut-icon, and Apple touch-icon declarations so browsers refresh stale favicon caches.
-- Keeps the browser theme color aligned with primary Mutex orange `#f97316`.
+- Sets the browser/document title to `Mutex — Real-world coding, proven talent` and installed-web-app name to `Mutex`.
+- Declares dedicated `/mutex-favicon-32x32.png` and `/mutex-favicon-16x16.png` PNG icons, `/favicon.ico` as the shortcut icon, `/apple-touch-icon.png`, and `/site.webmanifest`.
+- Carries the Mutex product description and keeps browser theme color aligned with primary Mutex orange `#f97316`.
 
 `src/App.tsx`:
 
@@ -191,6 +192,18 @@ src/
 ├── components.css
 ├── index.css
 └── main.tsx
+
+public/
+├── mutex-favicon-16x16.png   generated browser favicon from canonical logo
+├── mutex-favicon-32x32.png   generated browser favicon from canonical logo
+├── favicon.ico               generated multi-size ICO (16/32/48/64/128/256)
+├── apple-touch-icon.png      generated 180×180 touch icon
+├── icon-192x192.png          generated installed-app icon
+├── icon-512x512.png          generated installed-app icon
+└── site.webmanifest          Mutex installed-web-app metadata
+
+scripts/
+└── generate-favicon.mjs      deterministic local generator for the browser icon set
 ```
 
 ## Role Module Architecture
@@ -271,8 +284,11 @@ Non-responsibilities:
 - `.mutex-brand-logo` and every product-mark wrapper provide a white backing. This preserves the PNG's intended white-and-orange appearance on charcoal, purple, IDE-dark, and light surfaces instead of letting an orange parent fill transparent pixels.
 - Active product-brand locations use `BrandLogo`: landing header/footer, public login, practice signup, tenant onboarding/invalid-link state, admin login, shared authenticated workspace shell, legacy shared navbar, and the IDE top bar.
 - Feature icons such as Problems, project details, editor tools, and the “VS Code Editor” feature continue using Lucide icons; a feature `Code2` icon is not the product logo.
-- `index.html` refers to `/src/assets/logo.png?v=20260719` for favicon declarations; Vite processes/fingerprints the asset for production, while the version query invalidates the prior browser cache during development/deployment transition.
-- Browser metadata uses `Mutex` while the visual wordmark intentionally remains lowercase `mutex` as part of the established identity.
+- `scripts/generate-favicon.mjs` reads the exact canonical PNG, validates its PNG signature, uses macOS `sips` to composite transparency onto white and resize it, then packages PNG payloads into a standards-compatible multi-size ICO. It does not modify `src/assets/logo.png`.
+- The generated public set is `mutex-favicon-16x16.png`, `mutex-favicon-32x32.png`, `favicon.ico`, `apple-touch-icon.png`, `icon-192x192.png`, and `icon-512x512.png`; `site.webmanifest` references the 192px and 512px files.
+- `index.html` deliberately puts the new Mutex-specific PNG filenames first and retains ICO as `shortcut icon`, avoiding dependence on the historically sticky `/favicon.ico` cache for the primary declaration.
+- Browser metadata uses the title `Mutex — Real-world coding, proven talent` and application name `Mutex`, while the visible wordmark intentionally remains lowercase `mutex` as part of the established identity.
+- The current dev server and optimized build have served byte-identical generated PNG/ICO assets, but the user's browser still showed its prior cached icon. This is an unresolved client-cache observation; do not replace the canonical Mutex mark or claim visual refresh is verified without seeing it in the target browser.
 
 ## State Ownership
 
@@ -490,14 +506,17 @@ These are known facts, not approved patterns:
 
 ## Static Assets
 
-- `src/assets/logo.png` is bundled for React use and processed from `index.html` for favicon/touch-icon use.
-- `public/favicon.svg` remains a legacy public file but is no longer referenced by `index.html`; do not switch back accidentally.
+- `src/assets/logo.png` is bundled for React use and is the sole source for the generated favicon/touch/install icon set.
+- Browser icon outputs and `site.webmanifest` live under `public/` so Vite copies them unchanged to the production root.
+- `public/favicon.svg` is a legacy asset and is not referenced by `index.html`; do not switch back to it or substitute another mark.
 - `public/icons.svg` and `public/test-explorer.html` are served directly by Vite for their existing purposes.
 - Tenant logos are backend-served assets; do not expose local filesystem paths in UI code.
 
 ## Verification Baseline
 
 - Latest cross-cutting frontend verification: `npm run build` passes.
+- Generated favicon PNG/ICO files match their optimized-build copies byte-for-byte, and the running local Vite server returned the same 32×32 PNG bytes.
+- The target browser's visible favicon refresh is not verified and remained stale during the latest user check despite the correct live response.
 - Vite currently reports a large JavaScript chunk advisory; latest bundle was approximately 942 kB before gzip.
 - Focused ESLint on `WorkspaceShell.tsx` passes.
 - Full-repository lint contains pre-existing errors such as explicit `any` and hook/effect dependency/order issues; do not claim full lint is green without running it.
