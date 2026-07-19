@@ -180,7 +180,7 @@
 - Run focused ESLint for changed files; run full lint when addressing lint baseline.
 - Add/run tests when a test system exists or a task introduces one.
 - For backend-connected changes, verify matching backend compile/tests/endpoints.
-- Never copy backend Atlas/Aiven credentials, Redis URIs, Kafka passwords, or CA files into frontend source, environment, public assets, logs, anchors, or build output.
+- Never copy backend Atlas/Aiven credentials, Redis URIs, Kafka passwords, `KAFKA_CA_CERT_BASE64`, or launcher-generated CA files into frontend source, environment, public assets, logs, anchors, or build output.
 - Run `git diff --check` before commit.
 - Never claim tests/lint passed if they did not.
 

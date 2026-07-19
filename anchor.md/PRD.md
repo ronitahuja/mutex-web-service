@@ -262,7 +262,7 @@ Mutex is a B2B/B2C coding-practice and technical-interview platform centered on 
 - Frontend uses `VITE_API_BASE_URL` with local fallback for ordinary integrations.
 - Backend remains at port `8080` for standard development.
 - Frontend does not start or configure infrastructure. Backend data dependencies are managed Atlas/Aiven services; only on-demand code-execution containers remain a backend Docker concern.
-- No backend Aiven credential, Redis URI, Kafka password, or CA certificate may enter frontend source, environment, public assets, build output, or documentation.
+- No backend Aiven credential, Redis URI, Kafka password, encoded Kafka CA, or launcher-generated CA certificate may enter frontend source, environment, public assets, build output, or documentation.
 - REST, SSE, preview, terminal WebSocket, and screen signaling all resolve to the same intended backend origin.
 
 ## Cross-Service Contract Acceptance

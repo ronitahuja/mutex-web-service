@@ -53,7 +53,7 @@ npm run dev
 
 - Backend `run.sh` runs Spring Boot locally and connects to MongoDB Atlas, Aiven Redis/Valkey over TLS, and Aiven Kafka over SASL/TLS. It starts no local Redis/Kafka/ZooKeeper containers.
 - This frontend owns no infrastructure containers.
-- Backend Aiven credentials and CA files remain only under ignored backend `.env`/`.aiven/`; never copy them into this repository, browser code, frontend environment variables, documentation, or build output.
+- Backend Aiven credentials and `KAFKA_CA_CERT_BASE64` remain only in the ignored backend `.env`; the backend launcher creates and removes its temporary PEM. Never copy either form into this repository, browser code, frontend environment variables, documentation, or build output.
 - If `8080` is busy, identify the listener and stop only a confirmed stale Mutex backend. Never change frontend/backend ports merely to avoid diagnosis.
 - Do not read or expose `.env` secret values in docs or output.
 

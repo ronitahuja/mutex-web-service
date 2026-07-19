@@ -83,7 +83,7 @@ npm run dev
 
 - Start the backend first when validating end-to-end behavior.
 - Backend `./run.sh` starts only the local JVM and connects to managed Atlas/Aiven services; it does not start Redis, Kafka, or ZooKeeper containers.
-- Aiven credentials and Kafka CA material belong only to the backend's ignored `.env`/`.aiven/` paths. The frontend must never copy, expose, or own them.
+- Aiven credentials and encoded Kafka CA material belong only to the backend's ignored `.env`; the backend launcher alone may create its temporary PEM. The frontend must never copy, expose, or own either form.
 - If port `8080` is occupied, identify and stop only a confirmed stale Mutex backend. Do not move the backend port casually.
 - Never add infrastructure startup to this repository.
 
