@@ -110,7 +110,7 @@
 - Keep a white background on `.mutex-brand-logo` and all product-mark wrappers; never use an orange gradient behind the transparent PNG.
 - When the canonical logo intentionally changes, regenerate the complete public icon set and verify public/build/live bytes. Change icon filenames or an explicit version only when a deliberate cache transition is required.
 - A stale browser favicon does not prove the served asset is wrong. Inspect the target browser cache/network/application state before modifying the canonical logo chain, and never claim visual resolution without target-browser confirmation.
-- Do not delete legacy asset files merely because they are no longer referenced unless cleanup is explicitly in scope.
+- Delete legacy/static assets only when cleanup is explicitly in scope, repository-wide reference search proves they are unused, and the production build passes. Do not restore the removed Vite favicon/starter/debug assets without a verified product requirement.
 - Do not copy Centralis or any reference site's visual identity.
 - Dark mode/theming requires an explicit product task.
 
@@ -180,6 +180,7 @@
 - Run focused ESLint for changed files; run full lint when addressing lint baseline.
 - Add/run tests when a test system exists or a task introduces one.
 - For backend-connected changes, verify matching backend compile/tests/endpoints.
+- Never copy backend Atlas/Aiven credentials, Redis URIs, Kafka passwords, or CA files into frontend source, environment, public assets, logs, anchors, or build output.
 - Run `git diff --check` before commit.
 - Never claim tests/lint passed if they did not.
 

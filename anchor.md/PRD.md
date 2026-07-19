@@ -261,7 +261,8 @@ Mutex is a B2B/B2C coding-practice and technical-interview platform centered on 
 - Complete app starts with backend `./run.sh` and frontend `npm run dev` in two terminals.
 - Frontend uses `VITE_API_BASE_URL` with local fallback for ordinary integrations.
 - Backend remains at port `8080` for standard development.
-- Frontend does not start Docker services.
+- Frontend does not start or configure infrastructure. Backend data dependencies are managed Atlas/Aiven services; only on-demand code-execution containers remain a backend Docker concern.
+- No backend Aiven credential, Redis URI, Kafka password, or CA certificate may enter frontend source, environment, public assets, build output, or documentation.
 - REST, SSE, preview, terminal WebSocket, and screen signaling all resolve to the same intended backend origin.
 
 ## Cross-Service Contract Acceptance
@@ -279,6 +280,7 @@ Mutex is a B2B/B2C coding-practice and technical-interview platform centered on 
 - No automated frontend tests.
 - Large bundle advisory.
 - Full lint baseline is not green.
+- Full lint currently measures 116 errors and 17 warnings in pre-existing source; this remains dedicated remediation work rather than a release claim.
 - Real-time/security hardening and analytics are incomplete.
 - The generated favicon files and live dev-server responses have been byte-verified, but the user's current browser continued displaying its previously cached favicon. Treat visual favicon refresh as unresolved browser/cache behavior, not permission to substitute another mark.
 

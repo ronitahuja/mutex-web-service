@@ -243,7 +243,7 @@
 - Lucide `Code2` remains valid for coding/project feature semantics, but it must not be used as a substitute product logo.
 - User identity uses generated initials, not uploaded profile photography. Derive stable uppercase initials from the display name with a safe fallback, and keep the same initials in sidebar, top bar, menu, and profile dialog.
 - Tenant logos are organization data served by the backend; preserve aspect ratio, constrain dimensions, provide a fallback, and never expose a host filesystem path.
-- `public/favicon.svg` is legacy and intentionally not referenced. Confirm imports/usages before deleting legacy assets in a separate cleanup.
+- The obsolete Vite `public/favicon.svg` and unused starter/debug assets were removed after a repository-wide reference audit and successful production build. Do not restore them or substitute them for the generated Mutex icon set.
 - Browser favicon caches can remain stale independently of application HTML. The latest live server returned the correct generated Mutex icon while the user's browser still displayed its old cached icon. Preserve the correct asset chain and treat future cache diagnosis as a browser-specific verification task rather than redesigning the mark.
 
 ## UI Component Strategy

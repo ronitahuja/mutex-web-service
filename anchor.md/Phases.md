@@ -169,12 +169,13 @@ Required to complete:
 
 ## Developer Workflow Milestones
 
-- `COMPLETED`: backend hybrid local runtime documented.
+- `COMPLETED`: backend local-JVM plus managed Atlas/Aiven runtime documented and live-health verified.
 - `COMPLETED`: two-terminal full-stack startup contract.
 - `COMPLETED`: anchor documentation expanded for future sessions.
 - `COMPLETED`: shared workspace shell/account controls.
 - `COMPLETED`: canonical logo and `Mutex` browser identity adoption across application surfaces and metadata.
 - `COMPLETED`: reproducible white-backed PNG/ICO/touch/manifest icon generation and live/build asset verification.
+- `COMPLETED`: audited removal of unused Vite favicon, starter graphics, hero image, and standalone explorer debug artifact; production build remains green.
 - `BLOCKED/DEBT`: target-browser favicon remained stale despite correct new asset paths and byte-verified server output; browser-specific cache verification is deferred at the user's request.
 - `BLOCKED/DEBT`: consolidate all API origins.
 - `BLOCKED/DEBT`: reconcile frontend/backend endpoint drift.

@@ -51,8 +51,9 @@ cd /Users/ronit/Startup/Mutex/mutex-web-service
 npm run dev
 ```
 
-- Backend `run.sh` runs Spring Boot locally and starts/reuses Dockerized Redis, Kafka, and ZooKeeper.
+- Backend `run.sh` runs Spring Boot locally and connects to MongoDB Atlas, Aiven Redis/Valkey over TLS, and Aiven Kafka over SASL/TLS. It starts no local Redis/Kafka/ZooKeeper containers.
 - This frontend owns no infrastructure containers.
+- Backend Aiven credentials and CA files remain only under ignored backend `.env`/`.aiven/`; never copy them into this repository, browser code, frontend environment variables, documentation, or build output.
 - If `8080` is busy, identify the listener and stop only a confirmed stale Mutex backend. Never change frontend/backend ports merely to avoid diagnosis.
 - Do not read or expose `.env` secret values in docs or output.
 
@@ -101,7 +102,7 @@ npm run dev
 
 ## Recent Completed Work
 
-- Reworked sibling backend local startup: Spring Boot local, Redis/Kafka/ZooKeeper in Docker.
+- Reworked sibling backend local startup: Spring Boot local with managed Atlas/Aiven Redis/Aiven Kafka; legacy local infrastructure containers and Compose definitions removed.
 - Refreshed both services' anchor documentation for runtime and architecture continuity.
 - Added a Centralis-informed arrangement while retaining the Mutex theme.
 - Added `WorkspaceShell` and migrated all four standard dashboards.
@@ -119,16 +120,18 @@ npm run dev
 - Put new Mutex-specific PNG filenames first in `index.html`, with ICO retained as shortcut icon, plus product description/application metadata matching the landing product.
 - Verified `npm run build`, verified generated public and `dist` icon hashes match, and verified the running Vite server returned the same 32×32 PNG bytes.
 - User still saw the old favicon in the target browser even though the current title and served icon paths were confirmed. Favicon cache diagnosis was explicitly deferred; do not swap in any other logo or claim the browser-visible issue is resolved without target-browser confirmation.
+- Removed five audited unused legacy assets: the obsolete Vite favicon, a standalone explorer CSS-debug page, and unused hero/React/Vite starter assets. No source import, route, or HTML reference depended on them.
 
 ## Current Verification Baseline
 
 - `npm run build`: passes.
 - Latest optimized JavaScript bundle: approximately 942 kB before gzip; Vite emits a chunk-size advisory.
 - Focused ESLint for `WorkspaceShell.tsx`: passes.
-- Full `npm run lint`: not currently a clean baseline due to pre-existing explicit `any` and hook/effect issues in older files.
+- Full `npm run lint`: currently 116 errors and 17 warnings from pre-existing explicit `any`, hook/effect, unused-variable, and related issues in older source files; the asset cleanup adds no lintable source.
 - No automated frontend test script is configured.
 - `git diff --check`: required before commit.
-- Backend compile for the matching profile work passes; backend test environment has separate known issues documented in backend Memory.
+- Live Vite `http://localhost:5173/` returns current Mutex metadata and bootstrap HTML; live backend `http://localhost:8080/health` returns `200 UP` on the Atlas/Aiven runtime.
+- Backend compile and managed-service startup pass; backend test-environment limitations remain documented in backend Memory.
 
 ## Known Issues and Contract Debt
 

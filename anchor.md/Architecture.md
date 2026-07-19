@@ -59,9 +59,10 @@ Browser
 
 Sibling backend run.sh
   ├── local Spring Boot process (8080)
-  ├── Dockerized Redis (6379)
-  ├── Dockerized Kafka (9092)
-  └── Dockerized ZooKeeper (2181, internal)
+  ├── MongoDB Atlas
+  ├── Aiven Redis/Valkey over TLS
+  ├── Aiven Kafka over SASL/TLS
+  └── local Docker daemon for on-demand project execution containers
 ```
 
 ### Canonical startup
@@ -81,6 +82,8 @@ npm run dev
 ```
 
 - Start the backend first when validating end-to-end behavior.
+- Backend `./run.sh` starts only the local JVM and connects to managed Atlas/Aiven services; it does not start Redis, Kafka, or ZooKeeper containers.
+- Aiven credentials and Kafka CA material belong only to the backend's ignored `.env`/`.aiven/` paths. The frontend must never copy, expose, or own them.
 - If port `8080` is occupied, identify and stop only a confirmed stale Mutex backend. Do not move the backend port casually.
 - Never add infrastructure startup to this repository.
 
@@ -508,18 +511,21 @@ These are known facts, not approved patterns:
 
 - `src/assets/logo.png` is bundled for React use and is the sole source for the generated favicon/touch/install icon set.
 - Browser icon outputs and `site.webmanifest` live under `public/` so Vite copies them unchanged to the production root.
-- `public/favicon.svg` is a legacy asset and is not referenced by `index.html`; do not switch back to it or substitute another mark.
-- `public/icons.svg` and `public/test-explorer.html` are served directly by Vite for their existing purposes.
+- `public/icons.svg` remains a directly served sprite/resource where current code requires it.
+- Audited unused assets `public/favicon.svg`, `public/test-explorer.html`, `src/assets/hero.png`, `src/assets/react.svg`, and `src/assets/vite.svg` were removed. They had no runtime imports, routes, or HTML references; `test-explorer.html` was only a standalone CSS debug artifact.
+- Do not restore the deleted Vite favicon or starter assets. Any future cleanup must repeat reference search and build verification before deletion.
 - Tenant logos are backend-served assets; do not expose local filesystem paths in UI code.
 
 ## Verification Baseline
 
 - Latest cross-cutting frontend verification: `npm run build` passes.
+- The running Vite server on `5173` returned the current Mutex HTML/title/icon declarations, while the managed-service backend on `8080` returned `200 UP`.
+- Full `npm run lint` currently reports 116 errors and 17 warnings from documented pre-existing explicit-`any`, hook/effect, unused-variable, and related debt; the asset-only cleanup introduces no lintable source change.
 - Generated favicon PNG/ICO files match their optimized-build copies byte-for-byte, and the running local Vite server returned the same 32×32 PNG bytes.
 - The target browser's visible favicon refresh is not verified and remained stale during the latest user check despite the correct live response.
 - Vite currently reports a large JavaScript chunk advisory; latest bundle was approximately 942 kB before gzip.
 - Focused ESLint on `WorkspaceShell.tsx` passes.
-- Full-repository lint contains pre-existing errors such as explicit `any` and hook/effect dependency/order issues; do not claim full lint is green without running it.
+- Full-repository lint is not green; do not claim otherwise until a dedicated lint-remediation task resolves the measured baseline.
 - `git diff --check` must pass before commit.
 
 ## Known Architectural Debt
