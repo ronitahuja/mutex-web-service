@@ -9,10 +9,18 @@ import { LlmConfigModal } from '../../components/LlmConfigModal';
 import {
   ArrowLeft, Plus, Trash2, Edit2, X,
   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
-  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle, Bot, MessageCircle
+  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle, Bot, MessageCircle,
+  BookOpenCheck, Wrench
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import RecruiterChatPanel from './RecruiterChatPanel';
+import { useAuthStore } from '../../store/authStore';
+import {
+  EMPTY_RECRUITER_RESOURCE_LIBRARY,
+  useRecruiterResourcesStore,
+  type RecruiterResource,
+  type RecruiterResourceType,
+} from '../../store/recruiterResourcesStore';
 
 
 /* ── File Explorer ── */
@@ -259,7 +267,7 @@ const TYPE_META = {
 };
 
 /* ── tabs ── */
-type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'recordings' | 'ai';
+type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'recordings' | 'resources' | 'ai';
 
 const emptyTemplate = (): Partial<Project> => ({
   name: '', description: '', readme: '',
@@ -286,10 +294,86 @@ const ParamBuilder = ({ label, params, onChange }: { label: string, params: {key
   );
 };
 
+interface ProjectResourceGroupProps {
+  type: RecruiterResourceType;
+  resources: RecruiterResource[];
+  selectedIds: string[];
+  disabled: boolean;
+  onToggle: (resourceId: string) => void;
+  onManage: () => void;
+}
+
+function ProjectResourceGroup({
+  type,
+  resources,
+  selectedIds,
+  disabled,
+  onToggle,
+  onManage,
+}: ProjectResourceGroupProps) {
+  const isSkill = type === 'skill';
+  const title = isSkill ? 'Skills' : 'MCP Tools';
+  const ResourceIcon = isSkill ? BookOpenCheck : Wrench;
+
+  return (
+    <section className="ps-resource-group">
+      <div className="ps-resource-group-head">
+        <span className="ps-resource-group-icon"><ResourceIcon size={19} /></span>
+        <div>
+          <h3>{title}</h3>
+          <p>Select from your recruiter-wide library.</p>
+        </div>
+        <span className="ps-resource-selected-count">{selectedIds.length} selected</span>
+      </div>
+
+      {resources.length > 0 ? (
+        <div className="ps-resource-options">
+          {resources.map((resource) => {
+            const selected = selectedIds.includes(resource.id);
+            return (
+              <label
+                className={`ps-resource-option${selected ? ' ps-resource-option--selected' : ''}`}
+                key={resource.id}
+              >
+                <input
+                  type="checkbox"
+                  checked={selected}
+                  disabled={disabled}
+                  onChange={() => onToggle(resource.id)}
+                />
+                <span className="ps-resource-checkbox"><CheckCircle size={15} /></span>
+                <span className="ps-resource-copy">
+                  <strong>{resource.name}</strong>
+                  <small>{resource.description}</small>
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="ps-resource-empty">
+          <ResourceIcon size={24} />
+          <strong>No {title.toLowerCase()} in your library</strong>
+          <p>Add a reusable entry from the recruiter sidebar first.</p>
+        </div>
+      )}
+
+      <button type="button" className="ps-resource-manage" onClick={onManage}>
+        Manage {title} <ChevronRight size={14} />
+      </button>
+    </section>
+  );
+}
+
 export default function ProjectSettings() {
   const { id }   = useParams<{ id: string }>();
   const isNew    = id === 'new';
   const navigate = useNavigate();
+  const recruiterId = useAuthStore((state) => state.user?.role === 'RECRUITER' ? state.user.id : '');
+  const resourceLibrary = useRecruiterResourcesStore(
+    (state) => state.libraries[recruiterId] ?? EMPTY_RECRUITER_RESOURCE_LIBRARY,
+  );
+  const toggleProjectResource = useRecruiterResourcesStore((state) => state.toggleProjectResource);
 
   const [form, setForm]         = useState<Partial<Project>>(emptyTemplate());
   const [activeTab, setTab]     = useState<Tab>('info');
@@ -557,12 +641,23 @@ export default function ProjectSettings() {
 
   if (loading) return <div className="ps-loading">Loading…</div>;
 
+  const resourceProjectId = form.id || (!isNew ? id : undefined);
+  const resourceAssignment = resourceProjectId
+    ? resourceLibrary.assignments[resourceProjectId] ?? { skillIds: [], mcpToolIds: [] }
+    : { skillIds: [], mcpToolIds: [] };
+  const selectedSkillIds = resourceAssignment.skillIds.filter((resourceId) =>
+    resourceLibrary.skills.some((resource) => resource.id === resourceId));
+  const selectedMcpToolIds = resourceAssignment.mcpToolIds.filter((resourceId) =>
+    resourceLibrary.mcpTools.some((resource) => resource.id === resourceId));
+  const selectedResourceCount = selectedSkillIds.length + selectedMcpToolIds.length;
+
   const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'info',      label: 'Details',    icon: <Code2 size={15}/> },
     { id: 'testcases', label: 'Test Cases', icon: <FlaskConical size={15}/> },
     { id: 'files',     label: 'Starter Files', icon: <FileSearch size={15}/> },
     { id: 'candidates', label: 'Candidates', icon: <UserPlus size={15}/> },
     { id: 'recordings', label: 'Recordings', icon: <Film size={15}/> },
+    { id: 'resources', label: 'Skills & MCP', icon: <BookOpenCheck size={15}/> },
     { id: 'ai',         label: 'AI Settings', icon: <Bot size={15}/> },
   ];
 
@@ -590,6 +685,9 @@ export default function ProjectSettings() {
               {t.icon} {t.label}
               {t.id === 'testcases' && testCases.length > 0 && (
                 <span className="ps-tab-count">{testCases.length}</span>
+              )}
+              {t.id === 'resources' && selectedResourceCount > 0 && (
+                <span className="ps-tab-count">{selectedResourceCount}</span>
               )}
             </button>
           ))}
@@ -1347,6 +1445,66 @@ export default function ProjectSettings() {
           </div>
         )}
 
+        {activeTab === 'resources' && (
+          <div className="ps-section">
+            <div className="ps-section-header">
+              <div>
+                <h2 className="ps-section-title">Project Skills & MCP Tools</h2>
+                <p className="ps-section-sub">
+                  Select reusable entries from your recruiter library for this project only.
+                </p>
+              </div>
+              <span className="ps-resource-autosave">
+                <CheckCircle size={15} /> Saved automatically
+              </span>
+            </div>
+
+            {!resourceProjectId && (
+              <div className="ps-resource-save-first">
+                Save this challenge before assigning shared skills or MCP tools.
+              </div>
+            )}
+
+            <div className="ps-resource-guidance">
+              <BookOpenCheck size={18} />
+              <p>
+                Library entries stay available to all your projects. Selecting or clearing an entry here
+                changes only <strong>{form.name || 'this challenge'}</strong>.
+              </p>
+            </div>
+
+            <div className="ps-resource-grid">
+              <ProjectResourceGroup
+                type="skill"
+                resources={resourceLibrary.skills}
+                selectedIds={selectedSkillIds}
+                disabled={!resourceProjectId}
+                onToggle={(resourceId) => {
+                  if (!recruiterId || !resourceProjectId) return;
+                  toggleProjectResource(recruiterId, resourceProjectId, 'skill', resourceId);
+                }}
+                onManage={() => navigate('/recruiter/skills')}
+              />
+              <ProjectResourceGroup
+                type="mcpTool"
+                resources={resourceLibrary.mcpTools}
+                selectedIds={selectedMcpToolIds}
+                disabled={!resourceProjectId}
+                onToggle={(resourceId) => {
+                  if (!recruiterId || !resourceProjectId) return;
+                  toggleProjectResource(recruiterId, resourceProjectId, 'mcpTool', resourceId);
+                }}
+                onManage={() => navigate('/recruiter/mcp-tools')}
+              />
+            </div>
+
+            <p className="ps-resource-security-note">
+              Catalog entries contain names and descriptions only. Configure skill ZIPs, MCP connection
+              JSON, credentials, and executable tool permissions in AI Settings.
+            </p>
+          </div>
+        )}
+
         {activeTab === 'ai' && (
           <div className="ps-section">
             <div className="ps-section-header">
@@ -1385,6 +1543,23 @@ export default function ProjectSettings() {
                       </div>
                       <div style={{ fontSize: 13, color: '#4b5563', display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <div><strong>Model:</strong> {opt.model}</div>
+                        <div>
+                          <strong>Token allowance:</strong>{' '}
+                          {(opt.inputTokenLimit || 131072).toLocaleString()} input
+                          {' / '}
+                          {(opt.outputTokenLimit || opt.maxTokens || 4096).toLocaleString()} output
+                        </div>
+                        <div>
+                          <strong>Capabilities:</strong>{' '}
+                          {(opt.capabilities || ['text']).join(', ')}
+                        </div>
+                        {opt.capabilities?.includes('action') && (
+                          <div>
+                            <strong>Tools:</strong>{' '}
+                            {opt.allowedTools?.join(', ') || 'None selected'}
+                          </div>
+                        )}
+                        {opt.skillS3Key && <div><strong>Skills:</strong> Configured</div>}
                         {opt.temperature !== undefined && <div><strong>Temperature:</strong> {opt.temperature}</div>}
                         {opt.systemPrompt && <div style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}><strong>Prompt:</strong> {opt.systemPrompt}</div>}
                       </div>
@@ -1398,15 +1573,36 @@ export default function ProjectSettings() {
       </div>
 
       <LlmConfigModal
+        key={form.id || id || 'new'}
         isOpen={isLlmModalOpen}
+        draftScope={form.id || id || 'new'}
+        canUploadSkills={Boolean(form.id) && !isNew}
         onClose={() => setIsLlmModalOpen(false)}
         onSave={async (config) => {
+          let skillS3Key = config.skillS3Key;
+          if (config.skillFile) {
+            if (!form.id || isNew) {
+              toast.error('Save the challenge before uploading a skills ZIP.');
+              throw new Error('Project must be saved before uploading skills');
+            }
+            skillS3Key = await recruiterService.uploadSkillZip(
+              form.id,
+              config.skillFile,
+            );
+          }
           const newOpt = {
             id: Math.random().toString(36).substr(2, 9),
             provider: config.provider,
             model: config.model,
             apiKey: config.credentials.apiKey,
             temperature: 0.7,
+            capabilities: config.capabilities,
+            inputTokenLimit: config.inputTokenLimit,
+            outputTokenLimit: config.outputTokenLimit,
+            maxTokens: config.outputTokenLimit,
+            mcpConfig: config.mcpConfig,
+            allowedTools: config.allowedTools,
+            skillS3Key,
           };
           setForm(prev => ({
             ...prev,
@@ -1434,5 +1630,3 @@ export default function ProjectSettings() {
     </div>
   );
 }
-
-

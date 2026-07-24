@@ -105,6 +105,22 @@
 - Read-only fields use a subtle gray surface and must be visually distinct from editable inputs.
 - Validation errors use the established red semantic colors; do not expose raw server traces or environment details.
 
+### AI settings provider selector
+
+- `LlmConfigModal` keeps the standard white form surface, gray borders, and orange selected/focus treatment; provider integrations never introduce their own brand palette into Mutex.
+- Provider choices currently include OpenAI, OpenRouter, Anthropic, Google Gemini, and Custom.
+- The selector uses two columns on narrow screens and three columns at the modal breakpoint so five providers remain balanced without changing modal width.
+- Provider API-key and secret inputs are masked by default. Each has a right-aligned accessible eye control that explicitly reveals or hides only the current tab's recruiter-entered draft; closing the modal or switching providers returns secret fields to masked display. OpenRouter retains the recognizable `sk-or-v1-...` placeholder.
+- Credential, endpoint, model, capability, input/output allowance, MCP JSON, selected-tool, and existing-skills drafts are independent per provider and current project. Same-tab refresh restores them from session storage; logout, account-session expiry/rejection, or closing the browser tab removes access to those drafts. No credential draft is written to long-lived local storage, and browser `File` objects are never serialized.
+- The expanded workflow uses the large modal size: provider/credentials first, searchable model selection, compact capabilities, conditional action tools, a responsive two-column allowance grid, skills ZIP, then footer actions.
+- Action Model reveals an orange-tinted MCP/tools panel using the existing Mutex palette: `orange-50`-family background, orange border/focus accents, monospaced JSON input, a secondary Discover Tools action, sanitized inline error, and white checkbox rows for discovered tool names/descriptions. Text Generation alone keeps this entire panel hidden.
+- Candidate input/output allowances use distinct numeric fields instead of one ambiguous range. Each field states that the allowance is cumulative for the challenge and shows the selected model's corresponding maximum. The grid collapses to one column on narrow screens.
+- Skills configuration uses a dashed neutral upload surface and orange upload icon. It may display the active file name or an “Existing skills ZIP” state, but never a client-local path or backend storage key.
+- Model discovery and Test Connection are real backend calls. Loading, failure, model-empty, and success feedback use the established Mutex form/toast language and colors.
+- An explicit Test Connection failure prefers the backend's sanitized provider-specific message, such as invalid key, insufficient credits, permission, rate limit, or availability. It falls back to the established generic connection copy and never renders a raw trace or provider response body.
+- Automatic discovery uses the same trimmed API-key value as Test Connection. It remains toast-free while typing, but a final failure or empty catalog appears as concise inline red status below the model field so the recruiter can use Test Connection to retry.
+- Dynamically fetched models use a searchable dropdown rather than a long native select. The trigger matches standard Mutex inputs; the popup uses a white surface, neutral border/shadow, orange selected state, an immediately focused search field, a bounded scroll region, truncated long IDs with full-value tooltips, and an explicit no-match state.
+
 ## Cards, Tables, and Empty States
 
 - Dashboard cards/tables use white surfaces, `#e5e7eb` borders, and approximately 12px radius.
@@ -118,10 +134,11 @@
 - Shared component: `components/Layout/WorkspaceShell.tsx`.
 - Desktop sidebar: fixed left, 260px wide, dark `#111827`, 18px/14px internal padding.
 - Sidebar order is always Mutex brand → navigation sections → signed-in profile. Never add a duplicate role/workspace card beneath the logo.
+- The sidebar Mutex brand is the authenticated home control: recruiter → `/recruiter`, tenant admin → `/tenant-admin`, platform admin → `/admin`. It must never route a signed-in dashboard user to the public welcome page.
 - Desktop top bar: sticky, 70px high, white/translucent surface, 28px horizontal padding, gray bottom border.
 - Content canvas: centered, maximum width 1500px, with `26px 28px 48px` padding.
 - Role/page context belongs in the top-bar eyebrow/title; role-specific primary actions belong in `topbarActions`.
-- Practice, recruiter, tenant-admin, and platform-admin dashboards use this shell. Public auth/marketing, onboarding, interview entry, IDE, project settings, and template editor retain specialized layouts.
+- Recruiter, tenant-admin, and platform-admin dashboards use this shell. Public auth/marketing, onboarding, interview entry, candidate IDE, and project settings retain specialized layouts.
 
 ### Shell micro-specification
 
@@ -136,6 +153,7 @@
 ## Responsive Behavior
 
 - At `980px` and below, the fixed sidebar becomes an off-canvas drawer with menu button and dark scrim; main content uses the full width.
+- `.mw-nav` owns vertical overflow with `min-height: 0`, `overflow-y: auto`, contained overscroll, and a restrained charcoal scrollbar. The brand header and signed-in profile footer stay fixed while navigation scrolls, so `Projects`, `Manage Skills`, and `Manage MCP Tools` remain reachable on short screens.
 - At `640px` and below, the top bar becomes 64px high, horizontal padding becomes 16px, the eyebrow is hidden, content padding becomes `20px 16px 36px`, and the account menu is viewport-positioned.
 - Preserve access to navigation, top-bar actions, account menu, and sign-out on smaller screens.
 - Do not solve responsive problems by removing core actions or changing the theme.
@@ -188,22 +206,22 @@
 - `.mw-*` — shared authenticated workspace shell, navigation, account menu, and profile dialog.
 - `.login-*` / `.lf-*` — public role login and tenant onboarding split layout/forms.
 - `.adl-*` — separate platform-admin login treatment; maintains charcoal/orange foundation with limited admin purple identity accent.
-- `.lc-*` — practice catalog/dashboard content.
 - `.rd-*` — recruiter dashboard content.
 - `.ps-*` — recruiter project-settings content, drawers, forms, file/test/candidate sections.
 - `.ad-*` — admin and tenant-admin data tables, stats, forms, and modals.
-- `.vscode-*` — candidate/practice IDE application chrome and panels.
+- `.vscode-*` — candidate IDE application chrome and panels.
 - `.copilot-*` — IDE AI panel/chat controls; IDE blue is permitted only here/editor-adjacent surfaces.
-- `.admin-*` / `.vsc-*` — platform template file explorer/editor overlays.
 - Shared `.btn-*`, `.input-*`, `.modal-*`, `.badge-*`, `.auth-*` classes are reusable primitives.
 - Reuse the existing family for the feature being changed. Do not create a second parallel namespace/design system for the same page.
 
 ## Role Dashboard Content Patterns
 
-- Practice catalog uses compact filters and a dense problem table inside the shared light workspace.
-- Recruiter dashboard uses white statistics cards and a bordered projects table; New Project remains the orange top-bar primary action.
+- Recruiter dashboard uses white statistics cards and a bordered projects table; New Project remains the orange top-bar primary action. Its sidebar order is exactly `Projects`, `Manage Skills`, `Manage MCP Tools`.
+- Recruiter library pages reuse `WorkspaceShell`, `.rr-*` classes, the orange/neutral palette, white bordered surfaces, searchable entries, an explicit empty state, project usage counts, and a Mutex-styled confirmation dialog for cascade removal.
+- Project `Skills & MCP` settings use two white `.ps-resource-group` cards with independent checkboxes, per-group selected pills, a combined tab count, and orange links back to the management pages. Resources are unselected by default.
+- At 760px and below, resource cards stack into one column and the project tab strip is horizontally scrollable above full-width Next/Activate controls. At approximately 390×844, neither the library nor project settings may create document-level horizontal overflow.
 - Tenant-admin dashboard reuses the admin table/modal vocabulary but remains tenant-scoped in content and permissions.
-- Platform-admin dashboard uses tabs in shared sidebar and white table/stat surfaces; challenge/admin/tenant actions use existing orange primary and semantic destructive states.
+- Platform-admin dashboard uses only platform-admin and tenant-admin account-management tabs in the shared sidebar, with white table/stat surfaces and existing orange primary/semantic destructive states. Both account counts are loaded on page entry so an unvisited tab never displays a settled false zero. Do not add recruiter navigation, counts, forms, or actions there; recruiter management belongs to the tenant-admin dashboard.
 - Dashboard data tables use horizontal density suitable for management workflows. On narrow screens, preserve access to actions and consider a deliberate responsive table treatment rather than shrinking text below readable sizes.
 
 ## State Presentation Matrix
@@ -230,21 +248,23 @@
 
 - Canonical brand image: `src/assets/logo.png`, 1024×1024 RGBA PNG. Do not redraw, recolor, substitute, or distort it during unrelated work.
 - Canonical renderer: `src/components/BrandLogo.tsx`. Reuse it for React brand locations instead of repeating image imports/markup.
+- In-app logo rendering and browser metadata are separate consumers: recruiter/sidebar React markup must use `BrandLogo` and its Vite-bundled `assets/logo-*.png`; it must never point to `mutex-favicon-*.png`, `favicon.ico`, Apple touch, or manifest icon outputs.
 - Canonical browser identity: document title `Mutex — Real-world coding, proven talent`; installed/application name `Mutex`; browser theme color `#f97316`; visible UI wordmark lowercase `mutex`.
 - Browser icons must be derived only from `src/assets/logo.png`. The current generated set is 16×16 and 32×32 Mutex-specific PNG favicons, a multi-size ICO, a 180×180 Apple touch icon, and 192×192/512×512 installed-app icons referenced by `site.webmanifest`.
 - `scripts/generate-favicon.mjs` is the canonical generation path. It validates the source PNG, leaves it untouched, composites transparent regions on white, resizes through macOS `/usr/bin/sips`, and builds the ICO from PNG payloads at 16, 32, 48, 64, 128, and 256 pixels.
-- `index.html` lists the dedicated Mutex PNG paths before the ICO shortcut declaration. Do not replace them with an SVG, emoji, Lucide icon, generated letter tile, or unrelated asset.
-- Active brand placements are landing navigation/footer, public role login, practice signup, tenant onboarding and invalid-link view, platform-admin login, authenticated workspace sidebar, shared navbar, and IDE top bar.
+- `index.html` declares exactly one versioned 32px PNG for browser tabs. `BrowserIdentity.tsx` remains mounted inside `BrowserRouter` and normalizes that exact same canonical URL once when the application document mounts.
+- Do not add another active 16px, ICO, SVG, emoji, Lucide, letter-tile, or unrelated favicon candidate. Generated 16px/ICO files may remain as reproducible compatibility artifacts but must not compete in the document head.
+- Active brand placements are landing navigation/footer, recruiter/tenant login, tenant onboarding and invalid-link view, platform-admin login, authenticated workspace sidebar, and candidate IDE top bar.
 - The image fills its square wrapper with `object-fit: cover`, inherits wrapper radius, is non-draggable, and is decorative (`alt=""`) whenever the visible wordmark supplies the accessible name.
-- Every product-logo image and wrapper uses a white backing. The PNG's transparent areas must resolve to white on landing, login/signup, admin, sidebar, onboarding, and IDE surfaces; never restore an orange gradient behind the logo because that makes the mark appear as a solid orange tile.
-- Standard sizes: 36px landing/main-navigation mark, 22px landing-footer mark, 40px split-auth mark, 36px signup/admin/legacy-navbar mark, 32px shared-workspace mark, and 16px IDE mark.
+- Every product-logo image and wrapper uses a white backing. The PNG's transparent areas must resolve to white on landing, login, admin, sidebar, onboarding, and IDE surfaces; never restore an orange gradient behind the logo because that makes the mark appear as a solid orange tile.
+- Standard sizes: 36px landing/main-navigation mark, 22px landing-footer mark, 40px split-auth mark, 36px admin mark, 32px shared-workspace mark, and 16px IDE mark.
 - Brand wrappers clip overflow and preserve their established radius. The supplied image already contains the Mutex orange/glow treatment; do not place another icon or orange fill behind it.
 - Visible brand wordmark remains lowercase `mutex`; browser/tab/product metadata uses title case `Mutex`.
 - Lucide `Code2` remains valid for coding/project feature semantics, but it must not be used as a substitute product logo.
 - User identity uses generated initials, not uploaded profile photography. Derive stable uppercase initials from the display name with a safe fallback, and keep the same initials in sidebar, top bar, menu, and profile dialog.
 - Tenant logos are organization data served by the backend; preserve aspect ratio, constrain dimensions, provide a fallback, and never expose a host filesystem path.
 - The obsolete Vite `public/favicon.svg` and unused starter/debug assets were removed after a repository-wide reference audit and successful production build. Do not restore them or substitute them for the generated Mutex icon set.
-- Browser favicon caches can remain stale independently of application HTML. The latest live server returned the correct generated Mutex icon while the user's browser still displayed its old cached icon. Preserve the correct asset chain and treat future cache diagnosis as a browser-specific verification task rather than redesigning the mark.
+- Browser favicon caches can remain stale independently of application HTML. Preserve one shared versioned icon URL across every route/tab, increment the version only when deliberately forcing a refreshed canonical asset, never append role/route suffixes, and never redesign or substitute the mark to work around caching.
 
 ## UI Component Strategy
 
@@ -273,4 +293,4 @@ Before completing any frontend visual task, verify:
 
 ## Last Updated
 
-2026-07-19
+2026-07-24

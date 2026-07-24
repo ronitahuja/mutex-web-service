@@ -1,16 +1,19 @@
 import axios from 'axios';
+import { useAdminStore } from '../store/adminAuthStore';
+import { isSessionActive } from '../utils/session';
 
 const adminApi = axios.create({ baseURL: 'http://localhost:8080' });
 
 // Inject admin JWT from localStorage on every request
 adminApi.interceptors.request.use((config) => {
-  try {
-    const raw = localStorage.getItem('mutex-admin-auth');
-    if (raw) {
-      const { state } = JSON.parse(raw);
-      if (state?.token) config.headers.Authorization = `Bearer ${state.token}`;
-    }
-  } catch { /* ignore */ }
+  const state = useAdminStore.getState();
+  if (isSessionActive(
+    state.isAuthenticated,
+    state.token,
+    state.expiresAt,
+  ) && state.token) {
+    config.headers.Authorization = `Bearer ${state.token}`;
+  }
   return config;
 });
 
@@ -18,7 +21,7 @@ adminApi.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('mutex-admin-auth');
+      useAdminStore.getState().adminLogout();
       if (!window.location.pathname.startsWith('/admin/login')) {
         window.location.href = '/admin/login';
       }

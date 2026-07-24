@@ -54,20 +54,24 @@
 ## 5. Routing and Navigation
 
 - Register routes in `App.tsx` before linking/navigating to them.
-- Use `ProtectedRoute`/`AdminProtectedRoute` for protected UX, while preserving backend authorization.
+- Use `AccountProtectedRoute`/`AdminProtectedRoute` for protected UX, while preserving backend authorization.
 - Enforce role-aware redirection for wrong-role sessions.
+- Valid recruiter/tenant/admin sessions must redirect away from login and public-root routes to their role home; successful login navigation replaces the login history entry.
 - Unknown paths redirect safely.
 - No dead menu items or placeholder destinations.
+- Recruiter sidebar order is fixed as `Projects` → `Manage Skills` → `Manage MCP Tools`; both management items must resolve to protected recruiter routes.
 - Preserve specialized full-screen layouts for IDE/settings/editor pages unless explicitly redesigned.
 
 ## 6. Authentication and Client Security
 
 - Ordinary JWT state uses `authStore`; admin JWT state uses `adminAuthStore`.
 - Never mix admin and ordinary tokens.
+- Persist `expiresAt` with both stores. Recruiter/tenant/admin client sessions are capped at 30 days and candidate auth at 24 hours; never extend beyond the signed JWT `exp`.
+- Expired persisted state must be rejected during rehydration. Navigation, reload, or browser Back must never clear a still-valid session.
 - Main API calls use shared `api.ts`; admin calls use admin client until an intentional consolidation.
-- Never log/render tokens, passwords, OTPs, API keys, secrets, or `.env` values.
-- Do not store additional sensitive data in localStorage.
-- On logout/401, clear the correct store/direct token key and redirect correctly.
+- Never log tokens, passwords, OTPs, API keys, secrets, or `.env` values. API-key/secret inputs may reveal only their current authenticated-tab draft after an explicit accessible eye-button action and must default back to masked on close/provider switch.
+- Do not store additional sensitive data in `localStorage`. In-progress provider credentials may use project-scoped `sessionStorage` only when required for same-tab refresh continuity; clear them on logout/session expiry and never persist fetched model catalogs.
+- On logout/401, clear the correct store/direct token key, all session-scoped LLM credential drafts, and redirect correctly.
 - Frontend guards are not security boundaries; backend must enforce role and ownership.
 - Email/password updates require a verified security flow; current profile dialog is name-only.
 
@@ -89,7 +93,18 @@
 - Disable repeated submission while mutation is active.
 - Prefer optimistic updates only when rollback behavior is defined.
 - Maintain explicit loading, empty, error, success, and stale/reconnect states.
+- If a dashboard renders cross-tab totals or badges, preload every contributing dataset (or use a dedicated totals endpoint); never leave an unvisited tab represented as a settled zero.
 - Avoid swallowing errors into empty arrays unless the UX deliberately distinguishes unavailable from truly empty.
+
+### Recruiter resource-library state
+
+- Persist metadata-only libraries under `mutex-recruiter-resource-libraries`, partitioned by authenticated recruiter ID.
+- New entries are globally available but never automatically selected. Store each project's selection only under that project's stable ID.
+- Never reuse or mutate one project's assignment object for another project.
+- Before toggling an assignment, verify that the resource still exists in the matching recruiter catalog.
+- Removing a resource requires confirmation and must clear only that ID from every project assignment while preserving unrelated resources and projects.
+- Never store API keys, MCP JSON/environment values, discovered schemas, ZIPs, browser `File` objects, backend storage keys, or runtime permission claims in this store.
+- Do not invent a backend endpoint for this frontend-only feature. Keep the browser/device-local limitation explicit until a coordinated server contract is requested.
 
 ## 9. Visual Design (Non-Negotiable)
 
@@ -104,6 +119,8 @@
 - `src/assets/logo.png` is the canonical Mutex product mark; render it through `BrandLogo.tsx` in React brand locations.
 - Keep document title `Mutex — Real-world coding, proven talent`, installed/application name `Mutex`, and browser theme color on Mutex orange.
 - Generate favicon/shortcut/Apple touch/manifest icons only from `src/assets/logo.png` via `scripts/generate-favicon.mjs`; do not substitute another icon format or visual source merely to work around browser caching.
+- Keep exactly one active browser-tab favicon declaration: the versioned 32px Mutex PNG. Static HTML and `BrowserIdentity.tsx` must use one identical URL for every route and tab; never append admin/recruiter/tenant/candidate route suffixes or add competing icon links.
+- Favicon/touch/manifest outputs are metadata-only. In-app recruiter/logo locations must render `BrandLogo` from `src/assets/logo.png`, never a favicon derivative.
 - Preserve lowercase visible `mutex` wordmark and title-case browser/product metadata.
 - Do not replace the product mark with Lucide `Code2`; reserve that icon for coding/project feature semantics.
 - Do not distort, recolor, redraw, stretch, or layer another symbol over the supplied logo.
@@ -124,6 +141,7 @@
 - Keep top-right account trigger working for every role.
 - Edit profile calls real API; sign out calls real role logout.
 - Preserve 980px drawer and 640px compact behavior unless explicitly redesigned and verified across all callers.
+- The navigation region, not the whole sidebar, must scroll vertically on short screens so the brand/account footer remain stable and all recruiter items stay clickable.
 
 ## 11. Accessibility and Interaction
 
@@ -178,6 +196,7 @@
 - Run focused checks during implementation.
 - Run `npm run build` for cross-cutting TypeScript/UI/service/config changes.
 - Run focused ESLint for changed files; run full lint when addressing lint baseline.
+- Recruiter navigation/resource changes require rendered checks at desktop width and approximately 390×844, including navigation reachability, independent project assignments, safe removal, tab/resource overflow, and separate favicon/in-app-logo sources.
 - Add/run tests when a test system exists or a task introduces one.
 - For backend-connected changes, verify matching backend compile/tests/endpoints.
 - Never copy backend Atlas/Aiven credentials, Redis URIs, Kafka passwords, `KAFKA_CA_CERT_BASE64`, or launcher-generated CA files into frontend source, environment, public assets, logs, anchors, or build output.
@@ -189,12 +208,23 @@
 - Preserve unrelated changes.
 - Do not use destructive Git commands without explicit request.
 - Keep commits service-specific and descriptive.
-- Update affected anchors after every task.
+- Update affected anchors and affected `docs/` deep dives after every task; documentation updates are part of implementation completion, not optional follow-up work.
+- Create or extend a focused `docs/*.md` deep dive when a durable subsystem changes and no existing document accurately covers it.
 - Memory must state current progress, next priorities, known issues, and verification.
 - Architecture must match actual code paths/routes/contracts.
 - Design must match actual visual implementation and intent.
 - PRD/Phases must distinguish implemented from planned.
 - Never put secrets or personal data in anchors/commits.
+- Provider integrations must send API keys only to authenticated backend endpoints. Never place OpenRouter or other provider keys in frontend environment variables, source, toast text, logs, anchors, tests, or screenshots.
+- AI Settings connection tests must call the real backend provider-discovery path; never simulate success with a timer.
+- Display only backend-sanitized provider errors and retain generic fallback copy. An upstream provider authentication failure must never arrive as a local 401 because the shared Axios 401 path means the Mutex login session expired and performs logout.
+- Keep large provider model catalogs searchable by model ID. Preserve the exact selected ID and backend-supplied token metadata; filtering is display-only and must never rewrite provider-qualified slugs.
+- Keep one independent LLM draft per project/provider. Provider switching must restore that provider's own credentials/settings, and a restored key must refetch models so stale catalogs are not treated as authoritative.
+- Normalize provider credentials consistently across automatic discovery and Test Connection. Debounce typing, ignore stale request results after provider/key changes, and never convert a failed automatic request into an unexplained empty model selector.
+- Keep input and output allowances separate. Clamp each to the matching backend model metadata and persist both; `maxTokens` is only a backward-compatible output alias.
+- Text Generation must never imply tools. Render MCP/tool controls only for Action Model, require explicit discovery/selection, and never claim the browser is the enforcement boundary.
+- Never invent a tool list locally. Populate tool checkboxes only from the authenticated MCP discovery response, preserve exact tool names, and clear stale selections when MCP JSON changes.
+- Skills uploads require an existing owned project ID and ZIP input. Do not persist browser `File` objects or expose local paths.
 
 ## 18. Absolute Prohibitions
 
@@ -203,7 +233,7 @@
 - No arbitrary theme/color changes.
 - No primary button color other than orange.
 - No copying another product's visual identity.
-- No token/credential exposure.
+- No unintended token/credential exposure; the explicit authenticated-tab secret reveal control is the only frontend exception.
 - No frontend ownership of backend infrastructure.
 - No silent port changes.
 - No unrelated process termination.
@@ -211,4 +241,4 @@
 
 ## Last Updated
 
-2026-07-19
+2026-07-24

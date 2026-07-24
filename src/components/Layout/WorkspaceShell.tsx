@@ -302,7 +302,7 @@ export function WorkspaceShell({
               <label className="mw-profile-dialog-field">
                 <span>Email address</span>
                 <input type="email" value={userDetail || ''} readOnly />
-                <small>Your login email cannot be changed from this menu.</small>
+                <small>contact your admin to change the email</small>
               </label>
 
               {profileError && <p className="mw-profile-dialog-error" role="alert">{profileError}</p>}

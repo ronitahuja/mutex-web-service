@@ -49,7 +49,7 @@ export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady, onPrevie
 
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
-    
+
     // Default link handler for http/https URLs
     term.loadAddon(new WebLinksAddon((event, uri) => {
       // Intercept localhost/127.0.0.1

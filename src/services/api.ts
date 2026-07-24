@@ -1,43 +1,24 @@
 import axios from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { isSessionActive } from '../utils/session';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
 
 // ─── Token helpers ──────────────────────────────────────────────────────────
-// Zustand persist stores under 'mutex-auth' as { state: { token, ... }, version }
-// We also write 'mutex_token' explicitly in setAuth for direct reads.
-// This helper checks BOTH places so the token is always found regardless of
-// which code path set it first.
+// The hydrated Zustand session is authoritative. A valid token is mirrored to
+// mutex_token for the existing real-time consumers; expired state is rejected.
 function getStoredToken(): string | null {
-  // 1. Fast path: direct key (set by authStore.setAuth)
-  const direct = localStorage.getItem('mutex_token');
-  if (direct) return direct;
-
-  // 2. Zustand store state (in-memory, already hydrated)
-  try {
-    const storeState = useAuthStore.getState();
-    if (storeState?.token) {
-      localStorage.setItem('mutex_token', storeState.token);
-      return storeState.token;
-    }
-  } catch { /* ignore */ }
-
-  // 3. Zustand persist blob
-  try {
-    const blob = localStorage.getItem('mutex-auth');
-    if (blob) {
-      const parsed = JSON.parse(blob);
-      const token = parsed?.state?.token;
-      if (token) {
-        // Sync back to the direct key so future reads are fast
-        localStorage.setItem('mutex_token', token);
-        return token;
-      }
-    }
-  } catch {
-    // ignore parse errors
+  const state = useAuthStore.getState();
+  if (isSessionActive(
+    state.isAuthenticated,
+    state.token,
+    state.expiresAt,
+  ) && state.token) {
+    localStorage.setItem('mutex_token', state.token);
+    return state.token;
   }
 
+  localStorage.removeItem('mutex_token');
   return null;
 }
 

@@ -1,10 +1,13 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { User } from '../types';
+import { createSessionExpiry, isSessionActive } from '../utils/session';
+import { clearLlmCredentialDrafts } from '../utils/llmCredentialDrafts';
 
 interface AuthState {
   user: User | null;
   token: string | null;
+  expiresAt: number | null;
   isAuthenticated: boolean;
   setAuth: (user: User, token: string) => void;
   updateUser: (updates: Partial<User>) => void;
@@ -16,12 +19,18 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
       token: null,
+      expiresAt: null,
       isAuthenticated: false,
 
       setAuth: (user, token) => {
         // Write to both places so the api.ts interceptor always finds it
         localStorage.setItem('mutex_token', token);
-        set({ user, token, isAuthenticated: true });
+        set({
+          user,
+          token,
+          expiresAt: createSessionExpiry(token, user.role),
+          isAuthenticated: true,
+        });
       },
 
       updateUser: (updates) =>
@@ -32,7 +41,13 @@ export const useAuthStore = create<AuthState>()(
       logout: () => {
         // Clear both storage locations atomically
         localStorage.removeItem('mutex_token');
-        set({ user: null, token: null, isAuthenticated: false });
+        clearLlmCredentialDrafts();
+        set({
+          user: null,
+          token: null,
+          expiresAt: null,
+          isAuthenticated: false,
+        });
       },
     }),
     {
@@ -42,15 +57,44 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({
         user: state.user,
         token: state.token,
+        expiresAt: state.expiresAt,
         isAuthenticated: state.isAuthenticated,
       }),
+      merge: (persistedState, currentState) => {
+        const persisted = persistedState as Partial<AuthState>;
+        if (!persisted.user || !persisted.token || !persisted.isAuthenticated) {
+          return currentState;
+        }
+
+        const expiresAt = persisted.expiresAt
+          ?? createSessionExpiry(persisted.token, persisted.user.role);
+        if (!isSessionActive(true, persisted.token, expiresAt)) {
+          localStorage.removeItem('mutex_token');
+          localStorage.removeItem('mutex-auth');
+          clearLlmCredentialDrafts();
+          return currentState;
+        }
+
+        return {
+          ...currentState,
+          user: persisted.user,
+          token: persisted.token,
+          expiresAt,
+          isAuthenticated: true,
+        };
+      },
       // Sync the direct 'mutex_token' key every time the store is rehydrated
       // (e.g. on page refresh)
       onRehydrateStorage: () => (state) => {
-        if (state?.token) {
+        if (state?.token && isSessionActive(
+          state.isAuthenticated,
+          state.token,
+          state.expiresAt,
+        )) {
           localStorage.setItem('mutex_token', state.token);
         } else {
           localStorage.removeItem('mutex_token');
+          clearLlmCredentialDrafts();
         }
       },
     }

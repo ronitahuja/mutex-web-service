@@ -16,6 +16,7 @@ import { Timer } from './Timer';
 import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
 import toast from 'react-hot-toast';
+import axios from 'axios';
 import CandidateChat from '../../../components/chat/CandidateChat';
 import { BrandLogo } from '../../../components/BrandLogo';
 
@@ -68,7 +69,7 @@ export const EditorPage: React.FC = () => {
       setElapsed(project.elapsedSeconds || 0);
     }
     return () => { reset(); };
-  }, [project]);
+  }, [project, reset, setElapsed]);
 
   useEffect(() => {
     if (isContainerReady) {
@@ -89,11 +90,11 @@ export const EditorPage: React.FC = () => {
         toastIdRef.current = null;
       }
     };
-  }, [isContainerReady]);
+  }, [isContainerReady, start]);
 
   // ── Screen Capture (for interview/recruiter sessions) ─────────────────────
   const { user } = useAuthStore();
-  const userEmail = user ? (user as any).email || null : null;
+  const userEmail = user?.role === 'CANDIDATE' ? user.email : null;
   // project.projectId is the recruiter's project ID — the channel we stream to
   const recruiterProjectId = project?.projectId || null;
 
@@ -106,7 +107,7 @@ export const EditorPage: React.FC = () => {
     onChatMessage: (text) => setIncomingChatMessage(text),
   });
 
-  const handleFileClick = async (path: string) => {
+  const handleFileClick = useCallback(async (path: string) => {
     try {
       const content = await projectService.getFileContent(id!, path);
       const fileObj = { path, content, language: 'plaintext', isDirectory: false, sizeBytes: content.length };
@@ -115,7 +116,7 @@ export const EditorPage: React.FC = () => {
     } catch (e) {
       console.error('Failed to load file content', e);
     }
-  };
+  }, [id, openFile, setCurrentFile]);
 
   // VS Code-style keyboard shortcuts for panel toggles
   useEffect(() => {
@@ -147,14 +148,14 @@ export const EditorPage: React.FC = () => {
       if (firstFile) {
         handleFileClick(firstFile);
       }
-      
+
       // Fetch README if exists
       const readmePath = tree.find(f => f.toLowerCase() === 'readme.md');
       if (readmePath) {
         projectService.getFileContent(id!, readmePath).then(setReadmeContent).catch(() => {});
       }
     }
-  }, [tree]);
+  }, [handleFileClick, id, tree]);
 
   if (projectLoading) {
     return (
@@ -166,8 +167,10 @@ export const EditorPage: React.FC = () => {
   }
 
   if (error && !project) {
-    const isTimeout = (error as any).response?.status === 403;
-    const msg = (error as any).response?.data?.message || 'Failed to load project';
+    const isTimeout = axios.isAxiosError(error) && error.response?.status === 403;
+    const msg = axios.isAxiosError<{ message?: string }>(error)
+      ? error.response?.data?.message || 'Failed to load project'
+      : 'Failed to load project';
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', gap: 16, backgroundColor: '#f9fafb' }}>
@@ -183,7 +186,7 @@ export const EditorPage: React.FC = () => {
           <>
             <h2 style={{ color: '#333' }}>Failed to load project</h2>
             <p style={{ color: '#666' }}>{msg}</p>
-            <Button onClick={() => navigate('/practice')}>Back to Dashboard</Button>
+            <Button onClick={() => navigate('/')}>Return Home</Button>
           </>
         )}
       </div>
@@ -214,7 +217,7 @@ export const EditorPage: React.FC = () => {
       {/* ── Top Bar ─────────────────────────────────────────────── */}
       <div className="vscode-topbar">
         <div className="vscode-topbar-left">
-          <button className="vscode-brand" onClick={() => navigate('/practice')} title="Back to dashboard">
+          <button className="vscode-brand" onClick={() => navigate('/')} title="Return to Mutex">
             <BrandLogo className="vscode-brand-logo" />
             <span className="vscode-brand-text">mutex</span>
           </button>
@@ -222,7 +225,7 @@ export const EditorPage: React.FC = () => {
           <span className="vscode-project-crumb">{project?.name ?? '...'}</span>
         </div>
         <div className="vscode-topbar-center">
-          <Timer />
+          <Timer initialRemainingSeconds={project?.remainingSeconds} />
         </div>
         <div className="vscode-topbar-right">
           {/* Submit is ALWAYS visible and prominent */}
@@ -336,9 +339,9 @@ export const EditorPage: React.FC = () => {
               {/* Panel content */}
               <div className="vscode-panel-content">
                 {bottomTab === 'terminal' && (
-                  <Terminal 
-                    projectId={id || ''} 
-                    onReady={handleContainerReady} 
+                  <Terminal
+                    projectId={id || ''}
+                    onReady={handleContainerReady}
                     onPreviewOpen={(port) => {
                       setPreviewPort(port);
                       setBottomTab('preview');
@@ -348,7 +351,7 @@ export const EditorPage: React.FC = () => {
                 {bottomTab === 'preview' && (
                   <div style={{ width: '100%', height: '100%', background: '#fff' }}>
                     {previewPort ? (
-                      <iframe 
+                      <iframe
                         src={`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/preview/${id}/${previewPort}/`}
                         style={{ width: '100%', height: '100%', border: 'none' }}
                         title="Web Preview"
@@ -422,11 +425,11 @@ export const EditorPage: React.FC = () => {
         </div>
       )}
       {isContainerReady && recruiterProjectId && userEmail && (
-        <CandidateChat 
-          projectId={recruiterProjectId} 
-          candidateEmail={userEmail} 
-          onSendMessage={sendChatMessage} 
-          incomingMessage={incomingChatMessage} 
+        <CandidateChat
+          projectId={recruiterProjectId}
+          candidateEmail={userEmail}
+          onSendMessage={sendChatMessage}
+          incomingMessage={incomingChatMessage}
         />
       )}
     </div>

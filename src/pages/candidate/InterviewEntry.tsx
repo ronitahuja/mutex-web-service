@@ -4,6 +4,8 @@ import { Mail, KeyRound, ArrowRight } from 'lucide-react';
 import { authService } from '../../services/authService';
 import { projectService } from '../../services/projectService';
 import { useAuthStore } from '../../store/authStore';
+import type { CandidateUser } from '../../types';
+import axios from 'axios';
 import toast from 'react-hot-toast';
 
 export default function InterviewEntry() {
@@ -25,8 +27,8 @@ export default function InterviewEntry() {
       await authService.sendCandidateOtp(email, projectId);
       toast.success('Verification code sent to your email');
       setStep(2);
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to send verification code');
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error, 'Failed to send verification code'));
     } finally {
       setLoading(false);
     }
@@ -39,14 +41,15 @@ export default function InterviewEntry() {
     setLoading(true);
     try {
       const response = await authService.loginCandidate(email, otp, projectId);
-      
-      setAuth({
+
+      const candidate: CandidateUser = {
         id: response.userId,
         name: response.name,
         email: response.email,
-        role: response.role as any,
+        role: 'CANDIDATE',
         emailVerified: response.emailVerified
-      } as any, response.token);
+      };
+      setAuth(candidate, response.token);
 
       try {
         const sessions = await projectService.getMyProjects();
@@ -56,18 +59,18 @@ export default function InterviewEntry() {
         );
         if (existingSession) {
           toast.success('Resuming interview session.');
-          navigate(`/practice/project/${existingSession.id}`);
+          navigate(`/candidate/project/${existingSession.id}`, { replace: true });
         } else {
           const newSession = await projectService.createFromTemplate(projectId);
           toast.success('Interview session started. Good luck!');
-          navigate(`/practice/project/${newSession.id}`);
+          navigate(`/candidate/project/${newSession.id}`, { replace: true });
         }
-      } catch (projErr: any) {
+      } catch (projectError: unknown) {
         toast.error('Failed to setup project environment');
-        console.error(projErr);
+        console.error(projectError);
       }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Invalid verification code');
+    } catch (error: unknown) {
+      toast.error(apiErrorMessage(error, 'Invalid verification code'));
     } finally {
       setLoading(false);
     }
@@ -82,11 +85,11 @@ export default function InterviewEntry() {
               <KeyRound className="w-6 h-6 text-indigo-600" />
             </div>
           </div>
-          
+
           <div className="text-center mb-8">
             <h2 className="text-2xl font-bold text-gray-900 mb-2">Technical Interview</h2>
             <p className="text-gray-500">
-              {step === 1 
+              {step === 1
                 ? "Enter your email address to access the challenge."
                 : "Enter the verification code sent to your email."}
             </p>
@@ -153,4 +156,10 @@ export default function InterviewEntry() {
       </div>
     </div>
   );
+}
+
+function apiErrorMessage(error: unknown, fallback: string) {
+  return axios.isAxiosError<{ message?: string }>(error)
+    ? error.response?.data?.message || fallback
+    : fallback;
 }

@@ -1,7 +1,7 @@
 {
   "name": "Mutex",
   "short_name": "Mutex",
-  "description": "Practice and assess engineering skills through real-world codebases, live execution, and AI-assisted workflows.",
+  "description": "Run invite-only engineering assessments through real-world codebases, live execution, and AI-assisted workflows.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f7f8fa",

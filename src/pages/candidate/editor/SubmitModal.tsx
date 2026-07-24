@@ -124,7 +124,7 @@ export const SubmitModal: React.FC<SubmitModalProps> = ({ isOpen, onClose, proje
             <div className="mt-6 flex justify-end gap-3">
               <Button variant="secondary" onClick={onClose}>Close & Return to Code</Button>
               {allPassed && (
-                <Button variant="primary" onClick={() => navigate('/practice')}>Finish Assessment</Button>
+                <Button variant="primary" onClick={() => navigate('/')}>Finish Assessment</Button>
               )}
             </div>
           </div>

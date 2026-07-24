@@ -5,7 +5,7 @@ import { authService } from '../../services/authService';
 import { useAuthStore } from '../../store/authStore';
 import type { Project } from '../../types';
 import {
-  Plus, Settings, Code2, FlaskConical,
+  Plus, Settings, Code2, FlaskConical, BookOpenCheck, Wrench,
   Trash2, AlertTriangle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -65,8 +65,8 @@ export default function RecruiterDashboard() {
       userName={userName}
       userDetail={userEmail}
       initials={initials}
-      onBrandClick={() => navigate('/')}
-      onLogout={() => { logout(); navigate('/'); }}
+      onBrandClick={() => navigate('/recruiter')}
+      onLogout={() => { logout(); navigate('/login?role=recruiter', { replace: true }); }}
       profileLabel="Recruiter account"
       onUpdateProfile={async (name) => {
         const updated = await authService.updateProfile(name);
@@ -78,6 +78,8 @@ export default function RecruiterDashboard() {
           label: 'Workspace',
           items: [
             { id: 'projects', label: 'Projects', icon: Code2, active: true, badge: projects.length, onClick: () => navigate('/recruiter') },
+            { id: 'skills', label: 'Manage Skills', icon: BookOpenCheck, onClick: () => navigate('/recruiter/skills') },
+            { id: 'mcp-tools', label: 'Manage MCP Tools', icon: Wrench, onClick: () => navigate('/recruiter/mcp-tools') },
           ],
         },
       ]}

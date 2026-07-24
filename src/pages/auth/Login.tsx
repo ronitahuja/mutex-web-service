@@ -4,7 +4,7 @@ import { Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import { useAuthStore } from '../../store/authStore';
 import { authService } from '../../services/authService';
-import type { PracticeUser } from '../../types';
+import type { User } from '../../types';
 import toast from 'react-hot-toast';
 
 interface PasswordCredentialInit { id: string; password: string; name?: string; }
@@ -12,7 +12,7 @@ declare class PasswordCredential extends Credential { constructor(data: Password
 
 export const Login: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const role = searchParams.get('role') || 'practice';
+  const isTenantAdmin = searchParams.get('role') === 'tenant-admin';
   const navigate = useNavigate();
   const { setAuth } = useAuthStore();
 
@@ -21,43 +21,45 @@ export const Login: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const isPractice = role === 'practice';
-  const isRecruiter = role === 'recruiter';
-  const isTenantAdmin = role === 'tenant-admin';
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!email || !password) {
+      toast.error('Please fill in all fields');
+      return;
+    }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !password) { toast.error('Please fill in all fields'); return; }
     setLoading(true);
     try {
-      let data;
-      if (isPractice) {
-        data = await authService.loginPractice(email, password);
-      } else if (isRecruiter) {
-        data = await authService.loginRecruiter(email, password);
-      } else {
-        data = await authService.loginTenantAdmin(email, password);
-      }
+      const data = isTenantAdmin
+        ? await authService.loginTenantAdmin(email, password)
+        : await authService.loginRecruiter(email, password);
 
-      const user = {
-        id: data.userId,
-        name: data.name,
-        email: data.email,
-        role: data.role as 'PRACTICE' | 'RECRUITER' | 'TENANT_ADMIN',
-        emailVerified: data.emailVerified,
-      } as PracticeUser;
+      const user: User = isTenantAdmin
+        ? {
+            id: data.userId,
+            name: data.name,
+            email: data.email,
+            role: 'TENANT_ADMIN',
+            emailVerified: data.emailVerified,
+          }
+        : {
+            id: data.userId,
+            name: data.name,
+            companyEmail: data.email,
+            companyName: '',
+            companyWebsite: '',
+            role: 'RECRUITER',
+            emailVerified: data.emailVerified,
+          };
       setAuth(user, data.token);
-      
-      // Explicitly tell the browser to save the password using the Credential Management API
+
       if (typeof PasswordCredential !== 'undefined' && navigator.credentials?.store) {
-        const cred = new PasswordCredential({ id: email, password });
-        navigator.credentials.store(cred).catch(console.warn);
+        const credential = new PasswordCredential({ id: email, password });
+        navigator.credentials.store(credential).catch(console.warn);
       }
 
       toast.success(`Welcome back, ${data.name || 'User'}!`);
-      if (isPractice) navigate('/practice');
-      else if (isRecruiter) navigate('/recruiter');
-      else navigate('/tenant-admin');
+      navigate(isTenantAdmin ? '/tenant-admin' : '/recruiter', { replace: true });
     } catch {
       toast.error('Invalid email or password');
     } finally {
@@ -67,7 +69,6 @@ export const Login: React.FC = () => {
 
   return (
     <div className="login-page">
-      {/* Left panel — branding */}
       <div className="login-left">
         <div className="login-left-inner">
           <Link to="/" className="login-brand">
@@ -76,18 +77,16 @@ export const Login: React.FC = () => {
           </Link>
           <div className="login-left-headline">
             <h2 className="login-left-title">
-              {isPractice ? 'Level up your\ncoding skills' : isRecruiter ? 'Hire smarter\nwith mutex' : 'Manage your\norganization'}
+              {isTenantAdmin ? 'Manage your\norganization' : 'Hire smarter\nwith mutex'}
             </h2>
             <p className="login-left-sub">
-              {isPractice
-                ? 'Debug real codebases, get AI guidance, and prove what you can do.'
-                : isRecruiter 
-                  ? 'Create real-world assessments and watch candidates in action.'
-                  : 'Manage your recruiters and oversee all operations.'}
+              {isTenantAdmin
+                ? 'Manage recruiters and oversee your organization’s assessment operations.'
+                : 'Create real-world assessments and watch candidates solve them in action.'}
             </p>
           </div>
           <div className="login-left-stats">
-            <div className="login-stat"><span className="login-stat-num">8+</span><span className="login-stat-label">Challenges</span></div>
+            <div className="login-stat"><span className="login-stat-num">Live</span><span className="login-stat-label">Interviews</span></div>
             <div className="login-stat-divider" />
             <div className="login-stat"><span className="login-stat-num">AI</span><span className="login-stat-label">Assistant</span></div>
             <div className="login-stat-divider" />
@@ -96,53 +95,28 @@ export const Login: React.FC = () => {
         </div>
       </div>
 
-      {/* Right panel — form */}
       <div className="login-right">
         <div className="login-form-wrap">
-          {/* Role switcher — hidden for tenant admin (accessed via direct URL only) */}
-          {!isTenantAdmin && (
-            <div className="login-role-switch">
-              <Link
-                to="/login?role=practice"
-                className={`login-role-btn${isPractice ? ' login-role-btn--active' : ''}`}
-                id="login-role-practice"
-              >
-                Practice
-              </Link>
-              <Link
-                to="/login?role=recruiter"
-                className={`login-role-btn${isRecruiter ? ' login-role-btn--active' : ''}`}
-                id="login-role-recruiter"
-              >
-                Recruiter
-              </Link>
-            </div>
-          )}
-
           <h1 className="login-title">Welcome back</h1>
           <p className="login-subtitle">
-            {isPractice ? 'Sign in to your practice account' : isRecruiter ? 'Sign in to your recruiter account' : 'Sign in to your tenant admin account'}
+            Sign in to your {isTenantAdmin ? 'tenant admin' : 'recruiter'} account
           </p>
 
           <form onSubmit={handleSubmit} noValidate className="login-form">
-            {/* Email */}
             <div className="lf-field">
-              <label className="lf-label" htmlFor="login-email">
-                {isPractice ? 'Email' : 'Company Email'}
-              </label>
+              <label className="lf-label" htmlFor="login-email">Company Email</label>
               <input
                 id="login-email"
                 name="email"
                 type="email"
                 className="lf-input"
-                placeholder={isPractice ? 'you@example.com' : 'you@company.com'}
+                placeholder="you@company.com"
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={event => setEmail(event.target.value)}
                 autoComplete="username"
               />
             </div>
 
-            {/* Password */}
             <div className="lf-field">
               <div className="lf-label-row">
                 <label className="lf-label" htmlFor="login-password">Password</label>
@@ -156,43 +130,31 @@ export const Login: React.FC = () => {
                   className="lf-input lf-input--padded"
                   placeholder="Enter your password"
                   value={password}
-                  onChange={e => setPassword(e.target.value)}
+                  onChange={event => setPassword(event.target.value)}
                   autoComplete="current-password"
                 />
                 <button
                   type="button"
                   className="lf-eye"
-                  onClick={() => setShowPassword(v => !v)}
+                  onClick={() => setShowPassword(value => !value)}
                   tabIndex={-1}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="lf-submit"
-              disabled={loading}
-              id="login-submit-button"
-            >
+            <button type="submit" className="lf-submit" disabled={loading} id="login-submit-button">
               {loading
                 ? <span className="lf-spinner" />
-                : `Sign In as ${isPractice ? 'Practitioner' : isRecruiter ? 'Recruiter' : 'Tenant Admin'}`}
+                : `Sign In as ${isTenantAdmin ? 'Tenant Admin' : 'Recruiter'}`}
             </button>
           </form>
 
-          {!isTenantAdmin && (
-            <p className="login-switch">
-              Don't have an account?{' '}
-              <Link
-                to={isPractice ? '/signup/practice' : '/login?role=recruiter'}
-                className="login-switch-link"
-              >
-                {isPractice ? 'Sign up' : 'Contact your admin'}
-              </Link>
-            </p>
-          )}
+          <p className="login-switch">
+            Need an account? <span className="login-switch-link">Contact your administrator</span>
+          </p>
         </div>
       </div>
     </div>

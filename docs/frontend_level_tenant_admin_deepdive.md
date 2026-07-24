@@ -128,7 +128,8 @@ An invitation card form.
 
 ## 4. State Management & Hooks
 
-*   **Session Management:** Uses Zustand's `useAuthStore` to execute `logout()`, removing the authorization token and clearing credentials upon navigation back to `/login`.
+*   **Session Management:** Uses Zustand `useAuthStore` with persisted `expiresAt`. Tenant sessions are capped by the 30-day JWT/client TTL, survive reload and browser Back, and clear on logout, expiry, or backend rejection.
+*   **Navigation:** `/tenant-admin` requires the `TENANT_ADMIN` role; public root/login redirect back to it while the session is valid. The shared Mutex brand routes directly to `/tenant-admin`.
 *   **URL Query Hooks:** Uses React Router's `useSearchParams` hook inside `TenantAdminOnboarding` to extract the `token` parameter from URL queries (`?token=...`).
 *   **Local State Management:**
     *   `profile`: Stores the company details retrieved from `/api/tenant-admin/me`.

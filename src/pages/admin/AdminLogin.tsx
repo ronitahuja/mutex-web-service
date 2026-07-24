@@ -23,7 +23,7 @@ export default function AdminLogin() {
       const data = await adminAuthService.login(email, password);
       setAdminAuth({ id: data.id, email: data.email, name: data.name }, data.token);
       toast.success(`Welcome, ${data.name}`);
-      navigate('/admin');
+      navigate('/admin', { replace: true });
     } catch (err: any) {
       const msg = err?.response?.data?.message || 'Invalid email or password';
       toast.error(msg);
@@ -45,7 +45,7 @@ export default function AdminLogin() {
             <div className="adl-shield"><ShieldCheck size={48} /></div>
             <h2 className="adl-left-title">Admin Console</h2>
             <p className="adl-left-sub">
-              Manage practice challenges, test cases, and platform content. Restricted access only.
+              Manage platform administrators and tenant organizations. Restricted access only.
             </p>
             <div className="adl-access-note">
               <span className="adl-access-dot" />

@@ -20,29 +20,28 @@ Delivered:
 - Tailwind plus custom design system.
 - Global router/query/toast bootstrap.
 - Landing page.
-- Practice signup and OTP verification.
-- Practice/recruiter/tenant login surface.
+- Recruiter login plus direct-role tenant-admin login.
+- Candidate invitation OTP entry.
 - Separate admin login.
-- Zustand auth persistence and Axios interceptors.
+- Zustand auth persistence with explicit expiry, legacy-session migration, and Axios interceptors.
+- Thirty-day recruiter/tenant/admin browser sessions aligned to backend JWT expiry; candidate auth remains 24-hour/deadline constrained.
+- Role-aware guards for recruiter, tenant-admin, candidate workspace, and admin routes.
+- Valid-session redirects away from public/login pages, history-replacing post-login navigation, and role-home Mutex logo behavior.
 
 Debt:
 
-- Non-admin route guards are inconsistent.
-- Recruiter signup client method has no backend mapping.
+- Refresh-token rotation and server-side logout revocation are not implemented.
 - Forgot-password UI has no complete flow.
 
-### Phase 2 — Practice catalog and sessions — COMPLETED baseline
+### Phase 2 — Invite-only candidate sessions — COMPLETED baseline
 
 Delivered:
 
-- Template catalog.
-- Filtering/search.
-- Template-based and empty session creation.
-- Practice dashboard shell/account controls.
-
-Debt:
-
-- Discuss, Contest, Premium, and notifications are incomplete/placeholder experiences.
+- Candidate entry through recruiter-shared project link.
+- Project-specific OTP verification.
+- Candidate-only project-session creation/resume.
+- `/candidate/project/:id` editor route and `/api/candidate/projects` service contract.
+- Public learner signup/login/catalog/empty-session flows removed.
 
 ### Phase 3 — IDE and terminal workspace — COMPLETED baseline
 
@@ -54,6 +53,7 @@ Delivered:
 - xterm terminal and WebSocket connection.
 - Preview iframe proxy.
 - Timer and submit flow.
+- Server-derived time-remaining display and expiry reload.
 
 Debt:
 
@@ -66,15 +66,24 @@ Debt:
 Delivered/partial:
 
 - AI chat UI/history/service methods.
-- Provider/model settings surfaces.
+- Provider/model settings surfaces for OpenAI, OpenRouter, Anthropic, Google Gemini, and Custom.
+- OpenRouter live model discovery and real connection testing through the authenticated recruiter endpoint.
+- Provider-specific Test Connection errors are displayed safely, and an OpenRouter credential rejection is isolated from Mutex-session authentication.
+- Fetched provider catalogs use a searchable, bounded-height model picker with selected and no-match feedback.
+- Project-scoped provider drafts retain separate credentials/settings across provider switches and same-tab refresh; secret fields have explicit show/hide controls and drafts are cleared on logout/session expiry.
+- Automatic model discovery now matches Test Connection key normalization, cancels stale responses, and reports final failure/empty-catalog state inline.
+- Project create/update now carries `llmOptions`, so selected OpenRouter/provider configurations persist instead of disappearing after save.
+- Separate numeric input/output candidate allowances are saved per option and bounded by provider model metadata.
+- Action Model conditionally exposes MCP JSON, authenticated tool discovery, and explicit tool selection; text-only sends no tools.
+- Owned-project skills ZIP upload is connected and the returned key is persisted on the option.
 - Streaming and indexing concepts.
-- Backend multi-provider/MCP support exists.
+- Backend multi-provider/MCP support exists, including an OpenRouter runtime adapter.
 
 Incomplete:
 
 - Frontend streaming HTTP method/path/response does not match backend.
 - Frontend LLM-settings endpoints drift from backend.
-- End-to-end provider/skill/MCP verification is incomplete.
+- Live end-to-end verification with a real MCP server and provider account remains environment-dependent; frontend build and focused lint pass, and backend compile/focused tests pass.
 
 ### Phase 5 — Recruiter platform — IN PROGRESS
 
@@ -82,27 +91,34 @@ Delivered/partial:
 
 - Recruiter project dashboard.
 - Project settings surface.
+- Recruiter sidebar order `Projects` → `Manage Skills` → `Manage MCP Tools`.
+- Protected `/recruiter/skills` and `/recruiter/mcp-tools` metadata libraries with add, search, project usage, and confirmation-backed cascade removal.
+- Browser-persisted recruiter partitioning under `mutex-recruiter-resource-libraries`.
+- Independent `assignments[projectId]` skill/tool selections, per-type/combined counts, management links, and unsaved-project guard in the project `Skills & MCP` tab.
+- Scrollable short-screen sidebar and horizontally scrollable mobile project tab strip; rendered verification passes at 1440×1000 and 390×844.
+- Resource management adds no backend endpoint or dependency and preserves project AI Settings as the only ZIP/MCP credential/runtime configuration path.
 - File/test/candidate/LLM/recording/chat/approval UI.
 - Project delete confirmation.
 
 Incomplete/debt:
 
 - Several service methods target missing/different backend endpoints.
-- Route guard not applied.
+- Resource libraries remain browser/device-local until a coordinated backend persistence contract exists.
 - End-to-end recording/command approval needs hardening.
 
 ### Phase 6 — Platform admin and tenant admin — COMPLETED baseline
 
 Delivered:
 
-- Admin login/guard/dashboard/template editor.
-- Public challenge/admin/tenant administration.
-- Tenant onboarding and recruiter management.
+- Admin login/guard/account-management dashboard.
+- Platform-admin and tenant-admin account administration in the platform console.
+- Parallel initial loading of both account lists so summary cards and sidebar count badges are correct after direct entry/refresh.
+- Tenant onboarding and tenant-scoped recruiter management in the tenant console.
+- Removed recruiter administration from the platform-admin page and client service to enforce platform admin → tenant admin → recruiter ownership.
 - Profile editing/account menu.
 
 Debt:
 
-- `/admin/projects/new` route is missing.
 - Admin API origin is hardcoded.
 - Tenant route guard is not applied.
 
@@ -110,7 +126,7 @@ Debt:
 
 Delivered:
 
-- `WorkspaceShell` for four standard dashboard roles.
+- `WorkspaceShell` for recruiter, tenant-admin, and platform-admin dashboards.
 - Fixed sidebar, sticky topbar, centered content, responsive drawer.
 - Centralis-inspired arrangement only; Mutex theme preserved.
 - Duplicate workspace card removed.
@@ -118,8 +134,20 @@ Delivered:
 - Canonical user-supplied Mutex PNG rendered through one shared component across dashboard/public/admin/onboarding/IDE brand locations.
 - Browser title set to `Mutex — Real-world coding, proven talent`; application/installed name remains `Mutex`.
 - Logo backing normalized to white on every surface; a reproducible generator now derives dedicated favicon PNGs, a multi-size ICO, Apple touch icon, manifest icons, and `site.webmanifest` from the canonical PNG.
-- Browser declarations use new Mutex-specific PNG paths first and retain the ICO shortcut path. The generated/live files are verified, but the user's browser continued showing a stale icon, so browser-visible favicon refresh remains an unresolved cache observation.
+- Browser-tab declarations now expose one versioned 32px Mutex PNG, while `BrowserIdentity` normalizes the same exact shared URL once at document startup; competing 16px/ICO head declarations and route-specific cache suffixes were removed.
+- Production build, focused lint, optimized-output inspection, diff validation, and public/dist favicon hash verification pass. Target-browser visual confirmation remains pending.
 - Comprehensive visual handoff in Design.md.
+
+### Phase 7.1 — Practice product removal and fixed interview lifetime — COMPLETED
+
+Delivered:
+
+- Removed the practice learner identity, routes, pages, services, types, catalog, and signup/login flows.
+- Removed platform-admin public challenge management and its template editor.
+- Retained only platform admin, tenant admin, recruiter, and invite-only candidate roles.
+- Candidate session navigation moved from `/practice/project/:id` to `/candidate/project/:id`.
+- Candidate timer now displays backend-calculated time remaining for the fixed invitation deadline.
+- Frontend production build passes after the role and route migration.
 
 ### Phase 8 — Screen proctoring and monitoring — IN PROGRESS
 
@@ -175,17 +203,19 @@ Required to complete:
 - `COMPLETED`: shared workspace shell/account controls.
 - `COMPLETED`: canonical logo and `Mutex` browser identity adoption across application surfaces and metadata.
 - `COMPLETED`: reproducible white-backed PNG/ICO/touch/manifest icon generation and live/build asset verification.
+- `COMPLETED`: single shared versioned browser-tab favicon URL across admin and non-admin routes; route-specific cache suffixes removed after they caused recruiter/admin tab divergence.
 - `COMPLETED`: audited removal of unused Vite favicon, starter graphics, hero image, and standalone explorer debug artifact; production build remains green.
-- `BLOCKED/DEBT`: target-browser favicon remained stale despite correct new asset paths and byte-verified server output; browser-specific cache verification is deferred at the user's request.
+- `ACCEPTANCE PENDING`: user confirmation that the target browser now displays the same favicon on every route.
 - `BLOCKED/DEBT`: consolidate all API origins.
 - `BLOCKED/DEBT`: reconcile frontend/backend endpoint drift.
-- `BLOCKED/DEBT`: apply non-admin route guards.
+- `COMPLETED`: apply role-aware recruiter, tenant-admin, candidate-workspace, and admin route guards with valid-session public/login redirects.
+- `COMPLETED`: recruiter-wide metadata libraries plus independent project assignment UI, safe cascade removal, and desktop/mobile rendered verification.
 - `BLOCKED/DEBT`: add automated frontend tests.
 
 ## Priority Order for Next Dedicated Work
 
 1. Contract reconciliation for AI/recruiter services.
-2. Role-aware routing/auth hardening.
+2. Add automated routing/session tests and evaluate refresh/server-revocation requirements.
 3. Admin and real-time origin consolidation.
 4. High-value frontend tests.
 5. Screen-proctoring security/reliability completion.
@@ -208,4 +238,4 @@ For any phase increment:
 
 ## Last Updated
 
-2026-07-19
+2026-07-24

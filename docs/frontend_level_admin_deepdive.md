@@ -1,298 +1,80 @@
-# UI-Level Module Deep Dive: admin
+# Frontend Platform Administration Deep Dive
 
-The **Admin** module provides super-user control over the entire Mutex platform. It runs on a separate API instance with distinct authentication interceptors to ensure total isolation from regular user sessions, and is backed by a secure router guard.
+## Scope
 
----
+The platform-admin frontend manages accounts and organizations only:
 
-## 1. Directory Structure & File Map
+- Platform administrators.
+- Tenant administrators.
 
-The files corresponding to the admin module are mapped below:
+Platform admins do not create or publish coding challenges. Recruiter-owned projects remain under recruiter dashboard/settings. There is no platform template editor or public challenge tab.
 
-```
-frontend/
-├── src/
-│   ├── components/
-│   │   └── AdminProtectedRoute.tsx   # Router guard ensuring active admin credentials
-│   ├── pages/
-│   │   └── admin/
-│   │       ├── AdminDashboard.tsx     # Platform admin multi-panel control hub
-│   │       └── AdminLogin.tsx         # Secure portal for admin authentication
-│   ├── services/
-│   │   ├── adminAuthService.ts        # Client wrapper & JWT handler for admin auth endpoints
-│   │   └── adminService.ts            # Client wrapper for project, recruiter, and tenant admin management
-│   └── store/
-│       └── adminAuthStore.ts          # Zustand state store for admin sessions
-```
+Recruiter management is also outside platform-admin scope. Tenant administrators onboard and manage recruiters within their own organization; recruiters invite candidates to their owned projects.
 
----
+## Routes and Auth
 
-## 2. API Integration Points & Services
+| Route | Component | Protection |
+|---|---|---|
+| `/admin/login` | `AdminLogin` | Public login |
+| `/admin` | `AdminDashboard` | `AdminProtectedRoute` and backend `ADMIN` policy |
 
-API endpoints are integrated within the pages and sub-panels of the admin module:
+Admin state is separate from recruiter/tenant/candidate auth:
 
-### Page: `AdminLogin`
-- **Sequence:** 1
-  - **Call:** `POST /api/admin/auth/login`
-  - **Request:**
-    ```json
-    {
-      "email": "string",
-      "password": "string"
-    }
-    ```
-  - **Response:**
-    ```json
-    {
-      "token": "string (JWT)",
-      "id": "string (UUID)",
-      "email": "string",
-      "name": "string"
-    }
-    ```
+- Store: `adminAuthStore`.
+- REST client: `adminAuthService`.
+- Persisted key: `mutex-admin-auth`.
+- Session fields include `expiresAt`; active admin sessions are bounded by the 30-day JWT/client TTL.
+- `/admin/login` redirects to `/admin` while that saved session remains valid.
 
-### Page: `AdminDashboard`
+## Dashboard
 
-#### Panel: Admins
-- **Sequence:** 1
-  - **Call:** `GET /api/admin/auth/users`
-  - **Request:** None
-  - **Response:**
-    ```json
-    [
-      {
-        "id": "string (UUID)",
-        "email": "string",
-        "name": "string",
-        "createdBy": "string (UUID)",
-        "createdAt": "string (ISO8601)"
-      }
-    ]
-    ```
-- **Sequence:** 2
-  - **Call:** `POST /api/admin/auth/users`
-  - **Request:**
-    ```json
-    {
-      "email": "string",
-      "password": "string",
-      "name": "string"
-    }
-    ```
-  - **Response:**
-    ```json
-    {
-      "id": "string (UUID)",
-      "email": "string",
-      "name": "string",
-      "createdBy": "string (UUID)",
-      "createdAt": "string (ISO8601)"
-    }
-    ```
-- **Sequence:** 3
-  - **Call:** `DELETE /api/admin/auth/users/{id}`
-  - **Request:** URL Path parameter `id` (string)
-  - **Response:** Empty success payload (void)
+`src/pages/admin/AdminDashboard.tsx` renders `WorkspaceShell` and two account-management tabs:
 
-#### Panel: Recruiters
-- **Sequence:** 1
-  - **Call:** `GET /api/admin/recruiters`
-  - **Request:** None
-  - **Response:**
-    ```json
-    [
-      {
-        "id": "string (UUID)",
-        "name": "string",
-        "companyEmail": "string",
-        "companyName": "string",
-        "companyWebsite": "string",
-        "emailVerified": "boolean",
-        "createdAt": "string (ISO8601)"
-      }
-    ]
-    ```
-- **Sequence:** 2
-  - **Call:** `POST /api/admin/recruiters`
-  - **Request:**
-    ```json
-    {
-      "name": "string",
-      "companyEmail": "string",
-      "password": "string",
-      "companyName": "string",
-      "companyWebsite": "string"
-    }
-    ```
-  - **Response:**
-    ```json
-    {
-      "id": "string (UUID)",
-      "name": "string",
-      "companyEmail": "string",
-      "companyName": "string",
-      "companyWebsite": "string",
-      "emailVerified": "boolean",
-      "createdAt": "string (ISO8601)"
-    }
-    ```
-- **Sequence:** 3
-  - **Call:** `DELETE /api/admin/recruiters/{id}`
-  - **Request:** URL Path parameter `id` (string)
-  - **Response:** Empty success payload (void)
+On initial mount it requests both lists concurrently with `Promise.allSettled`. Each successful list updates its own state and each failure reports its own toast, so one failed endpoint does not discard the other result. This preload supplies both summary cards and sidebar badges immediately after direct entry or refresh; selecting a tab changes the visible table but is no longer required to obtain that tab's count.
 
-#### Panel: Tenant Admins
-- **Sequence:** 1
-  - **Call:** `GET /api/admin/tenant-admins`
-  - **Request:** None
-  - **Response:**
-    ```json
-    [
-      {
-        "id": "string (UUID)",
-        "email": "string",
-        "phone": "string",
-        "companyName": "string",
-        "companyLogoKey": "string",
-        "emailVerified": "boolean",
-        "createdAt": "string (ISO8601)"
-      }
-    ]
-    ```
-- **Sequence:** 2
-  - **Call:** `POST /api/admin/tenant-admins`
-  - **Request:** `FormData` containing `email` (string), `phone` (string), `companyName` (string), and `file` (binary logo image)
-  - **Response:**
-    ```json
-    {
-      "id": "string (UUID)",
-      "email": "string",
-      "phone": "string",
-      "companyName": "string",
-      "companyLogoKey": "string",
-      "emailVerified": "boolean",
-      "createdAt": "string (ISO8601)"
-    }
-    ```
+### Admins
 
-#### Panel: Global Templates
-- **Sequence:** 1
-  - **Call:** `GET /api/admin/projects`
-  - **Request:** None
-  - **Response:** `Project[]` (array of all global templates)
-- **Sequence:** 2
-  - **Call:** `POST /api/admin/projects`
-  - **Request:** `Partial<Project>`
-  - **Response:** `Project`
-- **Sequence:** 3
-  - **Call:** `POST /api/admin/projects/generate`
-  - **Request:**
-    ```json
-    {
-      "description": "string",
-      "dockerImage": "string (optional)",
-      "difficulty": "string",
-      "category": "string",
-      "language": "string",
-      "apiKey": "string (optional)",
-      "model": "string (optional)"
-    }
-    ```
-  - **Response:** `Project`
-- **Sequence:** 4
-  - **Call:** `PATCH /api/admin/projects/{id}/toggle`
-  - **Request:** URL Path parameter `id` (string)
-  - **Response:** `Project` (the updated project object)
-- **Sequence:** 5
-  - **Call:** `DELETE /api/admin/projects/{id}`
-  - **Request:** URL Path parameter `id` (string)
-  - **Response:** Empty success payload (void)
+- List admin users.
+- Add admin.
+- Edit name/email and optionally password.
+- Remove admin subject to backend policy.
 
-### Page: `TemplateEditor`
-- **Sequence:** 1
-  - **Call:** `GET /api/admin/projects/{id}`
-  - **Request:** URL Path parameter `id` (string)
-  - **Response:** `Project`
-- **Sequence:** 2
-  - **Call:** `GET /api/admin/projects/{id}/files-tree`
-  - **Request:** URL Path parameter `id` (string)
-  - **Response:** `string[]` (flat array of file paths)
-- **Sequence:** 3
-  - **Call:** `GET /api/admin/projects/{id}/file-content`
-  - **Request:** Query parameter `path` (string)
-  - **Response:** String (raw file content)
-- **Sequence:** 4
-  - **Call:** `POST /api/admin/projects/{id}/upload`
-  - **Request:** `FormData` (containing `file` as the project ZIP archive)
-  - **Response:**
-    ```json
-    {
-      "key": "string (S3 key)"
-    }
-    ```
-- **Sequence:** 5
-  - **Call:** `PUT /api/admin/projects/{id}`
-  - **Request:** `Partial<Project>`
-  - **Response:** `Project`
-- **Sequence:** 6
-  - **Call:** `PUT /api/admin/projects/{projectId}/testcases/{tcId}`
-  - **Request:** URL Path parameters `projectId` (string) and `tcId` (string), and test case payload JSON
-  - **Response:** `Project`
-- **Sequence:** 7
-  - **Call:** `DELETE /api/admin/projects/{projectId}/testcases/{tcId}`
-  - **Request:** URL Path parameters `projectId` (string) and `tcId` (string)
-  - **Response:** `Project`
+### Tenant Admins
 
----
+- List organization tenant admins.
+- Add tenant admin with email, phone, company name, and logo.
+- Edit tenant email/phone/company and optionally replace logo.
 
-## 3. UI Component Breakdown
+The dashboard contains no challenge list, publishing status, project delete modal, test management, upload, generation, or template-edit route.
+It also contains no recruiter tab, recruiter statistic, recruiter form, or recruiter removal action.
 
-### `AdminLogin`
-A clean card layout capturing login details.
-*   **Inputs:** Email, Password.
-*   **Interactivity:** Triggers the Zustand store login pipeline, setting loaders during transactions and displaying alert boxes on invalid responses.
+## Service Contracts
 
-### `AdminDashboard`
-The global administrative interface utilizing tab-based panels.
-*   **Recruiters Panel:** A datatable showing recruiter names, emails, companies, and timestamps, with actions to delete recruiters or launch a modal to add new ones.
-*   **Tenant Admins Panel:** Lists organizational clients. Displays company logo previews, emails, phones, and company names, with a creation form using file inputs for the logo image.
-*   **Admins Panel:** Lists active platform administrators, supporting creation and deletion capabilities.
-*   **Global Templates Panel:** Grid showing challenge templates. Lists active flags, programming languages, difficulty ratings, and edit actions.
+`src/services/adminService.ts` owns:
 
-### `TemplateEditor`
-A split-pane code configuration workspace.
-*   **Sidebar File Tree:** Interacts with the files-tree API, listing folder paths hierarchically. Selecting a node triggers file-content download.
-*   **Editor Panel:** Integrates a read-only instance of Monaco Editor or standard text editor displaying source code.
-*   **Test Cases Modal:** Form to add/configure JSON test expectations.
+- Platform-admin user CRUD under `/api/admin/auth/users`.
+- Tenant-admin list/create/update under `/api/admin/tenant-admins`.
 
----
+Project methods under `/api/admin/projects` do not exist and must not be restored unless the product direction explicitly changes.
+Recruiter methods under `/api/admin/recruiters` also do not exist. Recruiter lifecycle calls belong to `tenantAdminService` under `/api/tenant-admin/recruiters`.
 
-## 4. State Management & Hooks
+## Shared Account Menu
 
-### Zustand Store: `adminAuthStore.ts`
-Persists the admin's active session data inside `localStorage` under key `mutex-admin-auth`.
-*   **State:**
-    *   `token`: JWT authentication string.
-    *   `user`: Object containing `id`, `email`, and `name`.
-*   **Actions:**
-    *   `login(email, password)`: Dispatches credentials to `adminAuthService.login`, registers the token to Axios defaults, updates state, and returns true.
-    *   `logout()`: Deletes the local token, clears Axios authorization headers, and wipes states.
-    *   `initialize()`: Reads local storage to reconstruct credentials on browser reload.
+`WorkspaceShell` top-right initials open a real menu with identity summary, Edit profile, and Sign out. Admin profile edits use the admin-user update endpoint and refresh `adminAuthStore`.
+The sidebar Mutex brand returns to `/admin`, while Sign out clears the isolated admin session and returns to admin login.
 
----
+## Visual Contract
 
-## 5. Styling, Layout & Assets
+- Keep the Mutex charcoal sidebar, orange primary actions, light canvas, white cards/tables, and neutral borders/text.
+- Admin login may retain its limited purple identity accent.
+- Destructive account removal uses red only.
+- Reuse `.ad-*` table/form/modal families and the shared shell.
+- Do not introduce challenge-management visuals into the platform-admin dashboard.
 
-*   **Base Styling:** Incorporates custom CSS modules alongside Tailwind classes.
-*   **Layout:** Enforces a rigid sidebar or header layout with contrasting headers and navigation grids.
-*   **Modals:** Uses glassmorphic overlays and backdrop blurs to preserve UI context.
+## Security
 
----
-
-## 6. Security, Routing & Navigation
-
-*   **Role Protection:** The admin module uses a separate route block guarded by `AdminProtectedRoute`.
-*   **`AdminProtectedRoute` Component:**
-    *   Inspects the `adminAuthStore` token value.
-    *   If absent, redirects the browser immediately to `/admin/login`.
-    *   If present, renders the dashboard routes using standard React Router `<Outlet />`.
-*   **Axios Interceptors:** `adminAuthService` configures an isolated API client instance ensuring user JWT tokens do not leak into admin operations.
+- Frontend route protection is UX only; backend `ADMIN` authorization is authoritative.
+- The platform-admin client must not call tenant-scoped recruiter APIs or reintroduce `/api/admin/recruiters`.
+- Never expose password hashes or retain plaintext passwords after form submission.
+- Tenant logos are backend-served organization data, not filesystem paths.
+- Admin JWT state must not mix with ordinary auth state.

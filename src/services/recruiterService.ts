@@ -2,8 +2,25 @@ import api from './api';
 import type { Project, ProjectAccess, UserLLMSettings } from '../types';
 
 export const recruiterService = {
-  fetchLlmModels: async (provider: string, apiKey: string, endpoint?: string): Promise<{id: string, maxTokens: number}[]> => {
+  fetchLlmModels: async (
+    provider: string,
+    apiKey: string,
+    endpoint?: string,
+  ): Promise<{
+    id: string;
+    inputTokenLimit: number;
+    outputTokenLimit: number;
+    maxTokens: number;
+  }[]> => {
     const response = await api.post('/api/recruiter/llm/models/fetch', { provider, apiKey, endpoint });
+    return response.data?.data ?? response.data;
+  },
+  discoverMcpTools: async (
+    mcpConfig: string,
+  ): Promise<{ name: string; description: string }[]> => {
+    const response = await api.post('/api/recruiter/llm/tools/discover', {
+      mcpConfig,
+    });
     return response.data?.data ?? response.data;
   },
   getMyProjects: async (): Promise<Project[]> => {
@@ -150,6 +167,5 @@ export const recruiterService = {
     await api.delete(`/api/recruiter/projects/${projectId}/files?path=${encodeURIComponent(path)}`);
   },
 };
-
 
 

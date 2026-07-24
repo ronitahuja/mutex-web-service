@@ -91,9 +91,9 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, llmOptions, onClose }
           <span className="copilot-title">AI Assistant</span>
           <span className="copilot-session-badge">#{sessionCount}</span>
             {llmOptions && llmOptions.length > 0 && (
-              <select 
-                style={{ marginLeft: '10px', fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: '#374151', color: '#fff', border: '1px solid #4b5563' }} 
-                value={selectedLlmId} 
+              <select
+                style={{ marginLeft: '10px', fontSize: '11px', padding: '2px 6px', borderRadius: '4px', background: '#374151', color: '#fff', border: '1px solid #4b5563' }}
+                value={selectedLlmId}
                 onChange={e => setSelectedLlmId(e.target.value)}
               >
                 {llmOptions.map(opt => (
@@ -175,6 +175,4 @@ export const AiChat: React.FC<AiChatProps> = ({ projectId, llmOptions, onClose }
     </div>
   );
 };
-
-
 

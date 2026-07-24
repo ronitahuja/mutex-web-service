@@ -79,8 +79,8 @@ export default function TenantAdminDashboard() {
       userName={profile?.name || profile?.companyName || 'Tenant admin'}
       userDetail={profile?.email}
       initials={(profile?.name || profile?.companyName || 'TA').split(' ').map(part => part[0]).join('').slice(0, 2).toUpperCase()}
-      onBrandClick={() => navigate('/')}
-      onLogout={() => { logout(); navigate('/login'); }}
+      onBrandClick={() => navigate('/tenant-admin')}
+      onLogout={() => { logout(); navigate('/login?role=tenant-admin', { replace: true }); }}
       profileLabel="Tenant administrator"
       onUpdateProfile={async (name) => {
         const updated = await tenantAdminService.updateProfile(name);

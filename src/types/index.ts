@@ -1,13 +1,8 @@
-export interface PracticeUser {
+export interface CandidateUser {
   id: string;
   name: string;
   email: string;
-  college: string;
-  dob: string;
-  passoutYear: number;
-  currentCompany?: string;
-  linkedinProfile?: string;
-  role: 'PRACTICE';
+  role: 'CANDIDATE';
   emailVerified: boolean;
 }
 
@@ -32,11 +27,10 @@ export interface TenantAdminUser {
   emailVerified: boolean;
 }
 
-export type User = PracticeUser | RecruiterUser | TenantAdminUser;
+export type User = CandidateUser | RecruiterUser | TenantAdminUser;
 
 export interface Project {
   id: string;
-  isPublic: boolean;
   ownerId?: string;
   name: string;
   description: string;
@@ -50,8 +44,6 @@ export interface Project {
   estimatedMinutes: number;
   testCases: Record<string, unknown>;
   status: 'DRAFT' | 'ACTIVE' | 'ARCHIVED';
-  thumbnailUrl?: string;
-  order: number;
   llmOptions?: LlmOption[];
   createdAt: string;
   updatedAt: string;
@@ -68,17 +60,21 @@ export interface ProjectFile {
 export interface ProjectSession {
   id: string;
   userId: string;
+  userRole: 'CANDIDATE';
   projectId?: string;
   name: string;
   description: string;
   files: ProjectFile[];
   testCases: Record<string, unknown>;
   dockerFilePath: string;
-  status: 'ACTIVE' | 'SUBMITTED' | 'COMPLETED';
+  status: 'ACTIVE' | 'SUBMITTED' | 'COMPLETED' | 'EXPIRED';
   llmOptions?: LlmOptionPublic[];
   elapsedSeconds: number;
   createdAt: string;
   updatedAt: string;
+  submittedAt?: string;
+  expiresAt: string;
+  remainingSeconds: number;
 }
 
 export interface ChatMessage {
@@ -89,19 +85,28 @@ export interface ChatMessage {
 
 export interface LlmOption {
   id?: string;
-  provider: string; // OPENAI, GEMINI, CLAUDE
+  provider: string; // OPENAI, OPENROUTER, GEMINI, CLAUDE
   model: string;
   apiKey?: string;
   temperature?: number;
+  capabilities?: string[];
+  inputTokenLimit?: number;
+  outputTokenLimit?: number;
+  /** @deprecated Use outputTokenLimit. */
+  maxTokens?: number;
   systemPrompt?: string;
   skillS3Key?: string;
   mcpConfig?: string;
+  allowedTools?: string[];
 }
 
 export interface LlmOptionPublic {
   id: string;
   provider: string;
   model: string;
+  capabilities?: string[];
+  inputTokenLimit?: number;
+  outputTokenLimit?: number;
 }
 
 export interface LLMProvider {
@@ -151,11 +156,6 @@ export interface ApiResponse<T> {
 export interface AuthResponse {
   token: string;
   user: User;
-}
-
-export interface OtpVerifyRequest {
-  email: string;
-  otp: string;
 }
 
 export interface LoginResponse {
