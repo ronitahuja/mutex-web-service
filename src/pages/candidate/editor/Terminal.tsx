@@ -8,6 +8,7 @@ import {
   TENANT_INACTIVE_WS_CLOSE_CODE,
 } from '../../../utils/tenantAccess';
 import { WS_BASE_URL } from '../../../services/apiConfig';
+import { useAuthStore } from '../../../store/authStore';
 
 interface TerminalProps {
   projectId: string;
@@ -33,6 +34,9 @@ export const Terminal: React.FC<TerminalProps> = ({
   const onReadyRef = useRef(onReady);
   const onPreviewOpenRef = useRef(onPreviewOpen);
   const onExpiredRef = useRef(onExpired);
+  const candidateToken = useAuthStore(state =>
+    state.user?.role === 'CANDIDATE' ? state.token : null,
+  );
 
   useEffect(() => {
     onReadyRef.current = onReady;
@@ -104,11 +108,20 @@ export const Terminal: React.FC<TerminalProps> = ({
     fitAddonRef.current = fitAddon;
 
     term.writeln('\x1b[90mConnecting to container...\x1b[0m');
+    if (!candidateToken) {
+      term.writeln(
+        '\r\n\x1b[31mCandidate authentication is no longer available. '
+          + 'Return to the invitation link and verify again.\x1b[0m',
+      );
+      return () => {
+        xtermRef.current = null;
+        fitAddonRef.current = null;
+        term.dispose();
+      };
+    }
 
-    const token = localStorage.getItem('mutex_token');
-    const wsUrl = `${WS_BASE_URL}/ws/terminal/${projectId}${
-      token ? `?token=${encodeURIComponent(token)}` : ''
-    }`;
+    const wsUrl = `${WS_BASE_URL}/ws/terminal/${projectId}`
+      + `?token=${encodeURIComponent(candidateToken)}`;
     let active = true;
     let reconnectTimer: number | null = null;
     let ws: WebSocket | null = null;
@@ -191,7 +204,7 @@ export const Terminal: React.FC<TerminalProps> = ({
       }
       term.dispose();
     };
-  }, [projectId]);
+  }, [candidateToken, projectId]);
 
   return (
     <div

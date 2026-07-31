@@ -11,6 +11,8 @@ import {
   TENANT_INACTIVE_CODE,
 } from '../utils/tenantAccess';
 import { API_BASE_URL } from './apiConfig';
+import { useAuthStore } from '../store/authStore';
+import { isSessionActive } from '../utils/session';
 
 interface ChatSessionPayload {
   id: string;
@@ -61,7 +63,14 @@ function decodeStreamChunk(payload: string): string | null {
 }
 
 function authorizationHeaders(): Record<string, string> {
-  const token = localStorage.getItem('mutex_token');
+  const state = useAuthStore.getState();
+  const token = isSessionActive(
+    state.isAuthenticated,
+    state.token,
+    state.expiresAt,
+  )
+    ? state.token
+    : null;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 

@@ -12,6 +12,7 @@ import {
 } from '../../services/publicService';
 import { getTenantLogoUrl } from '../../services/tenantAdminService';
 import { getTenantThemeStyle } from '../../utils/tenantTheme';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 interface PasswordCredentialInit { id: string; password: string; name?: string; }
 declare class PasswordCredential extends Credential { constructor(data: PasswordCredentialInit); }
@@ -89,8 +90,8 @@ export const Login: React.FC = () => {
 
       toast.success(`Welcome back, ${data.name || 'User'}!`);
       navigate(isTenantAdmin ? '/tenant-admin' : '/recruiter', { replace: true });
-    } catch {
-      toast.error('Invalid email or password');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Invalid email or password'));
     } finally {
       setLoading(false);
     }
