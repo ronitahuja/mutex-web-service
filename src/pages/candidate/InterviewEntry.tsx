@@ -234,7 +234,7 @@ export default function InterviewEntry() {
         setAuth(candidate, response.token, response.projectId);
       }
       if (!targetProjectId) {
-        throw new Error('The invitation did not resolve to a project');
+        throw new Error('The invitation could not open this assessment');
       }
 
       try {
@@ -256,7 +256,7 @@ export default function InterviewEntry() {
           setSetupFailed(true);
           toast.error(apiErrorMessage(
             projectError,
-            'Project setup failed. Select Retry project setup.',
+            'The assessment could not be prepared. Select Try again.',
           ));
         }
       }
@@ -323,14 +323,14 @@ export default function InterviewEntry() {
               {linkExpired
                 ? 'Interview link expired'
                 : projectUnavailable
-                  ? 'Interview setup unavailable'
+                  ? 'Assessment not ready'
                   : 'Technical Interview'}
             </h2>
             <p className="text-gray-500">
               {linkExpired
                 ? 'This invitation is invalid, revoked, or its allotted interview time has ended.'
                 : projectUnavailable
-                  ? 'This interview cannot be started because its project setup is incomplete.'
+                  ? 'This assessment is still being prepared and cannot be started yet.'
                 : invitationCheckPending
                   ? 'Checking whether this interview is ready to begin.'
                 : authenticatedCandidate
@@ -361,7 +361,7 @@ export default function InterviewEntry() {
               className="candidate-entry-notice rounded-lg px-4 py-3 text-center text-sm"
             >
               Please contact the recruiter. They need to save the challenge again and finish
-              preparing its code index before you can attempt it.
+              preparing the assessment before you can begin.
             </div>
           ) : step === 1 ? (
             <form onSubmit={handleSendOtp} className="space-y-4">
@@ -398,7 +398,7 @@ export default function InterviewEntry() {
                 {loading
                   ? (authenticatedCandidate ? 'Preparing...' : 'Verifying...')
                   : setupFailed
-                    ? 'Retry project setup'
+                    ? 'Try again'
                     : authenticatedCandidate
                       ? 'Continue Interview'
                       : 'Start Interview'}

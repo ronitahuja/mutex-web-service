@@ -76,14 +76,14 @@ export function CandidateProtectedRoute({ children }: { children: ReactNode }) {
             <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-slate-600">
               {anotherAccountIsActive
                 ? 'This browser is signed in with a different account. Open the secure interview invitation from the candidate email in a private window.'
-                : 'This workspace address cannot verify your identity by itself. Open the secure interview invitation from your email, then select Start test and verify the OTP.'}
+                : 'Open the secure interview invitation from your email, select Start test, and enter the verification code we send you.'}
             </p>
             <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left">
               <div className="flex items-start gap-3">
                 <Mail aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
                 <p className="text-sm leading-5 text-slate-600">
-                  Use the link beginning with <strong className="font-semibold text-slate-800">/interview/</strong> from
-                  the invitation email. You will return to this workspace after verification.
+                  Use the secure invitation link in your email. You will return
+                  to your assessment after verification.
                 </p>
               </div>
             </div>

@@ -80,7 +80,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
             <path d="M50 20 L50 80" stroke="#0078d4" strokeWidth="2" />
             <path d="M25 30 L75 30" stroke="#0078d4" strokeWidth="2" />
           </svg>
-          <p className="vscode-welcome-title">mutex</p>
+          <p className="vscode-welcome-title">Mutex</p>
           <p className="vscode-welcome-hint">Open a file from the Explorer to start editing</p>
         </div>
       </div>

@@ -17,7 +17,7 @@ export default function TenantAdminOnboarding({
   const token = searchParams.get('token');
   const navigate = useNavigate();
   const isRecruiter = accountType === 'recruiter';
-  const accountLabel = isRecruiter ? 'Recruiter' : 'Tenant Admin';
+  const accountLabel = isRecruiter ? 'Recruiter' : 'Organization Admin';
   const loginRole = isRecruiter ? 'recruiter' : 'tenant-admin';
 
   const [password, setPassword] = useState('');
@@ -33,18 +33,18 @@ export default function TenantAdminOnboarding({
           <div className="login-left-inner">
             <Link to="/" className="login-brand">
               <div className="login-brand-icon"><BrandLogo /></div>
-              <span className="login-brand-text">mutex</span>
+              <span className="login-brand-text">Mutex</span>
             </Link>
             <div className="login-left-headline">
               <h2 className="login-left-title">Invalid Link</h2>
-              <p className="login-left-sub">No onboarding token found. Please check your email for the correct link.</p>
+              <p className="login-left-sub">This invitation link is incomplete. Please use the link from your email.</p>
             </div>
           </div>
         </div>
         <div className="login-right">
           <div className="login-form-wrap">
             <h1 className="login-title">Link Expired or Invalid</h1>
-            <p className="login-subtitle">Please contact your administrator to get a new onboarding link.</p>
+            <p className="login-subtitle">Please contact your administrator to get a new invitation.</p>
           </div>
         </div>
       </div>
@@ -85,10 +85,10 @@ export default function TenantAdminOnboarding({
         <div className="login-left-inner">
           <Link to="/" className="login-brand">
             <div className="login-brand-icon"><BrandLogo /></div>
-            <span className="login-brand-text">mutex</span>
+            <span className="login-brand-text">Mutex</span>
           </Link>
           <div className="login-left-headline">
-            <h2 className="login-left-title">{'Welcome to\nmutex'}</h2>
+            <h2 className="login-left-title">{'Welcome to\nMutex'}</h2>
             <p className="login-left-sub">
               You've been invited as a {accountLabel}. Set your password
               below to activate your account and access your workspace.

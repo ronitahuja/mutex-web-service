@@ -155,7 +155,7 @@ export default function TenantAdminDashboard() {
     return <div className="ad-page"><div className="ad-loading">Loading dashboard...</div></div>;
   }
 
-  const tenantAdminName = profile?.name?.trim() || 'Tenant admin';
+  const tenantAdminName = profile?.name?.trim() || 'Organization admin';
 
   const recruiterFilters: DataTableFilter<Recruiter>[] = [
     {
@@ -200,13 +200,13 @@ export default function TenantAdminDashboard() {
     {
       id: 'addedByName',
       header: 'Added by',
-      accessor: recruiter => recruiter.addedByName || 'Unknown tenant admin',
+      accessor: recruiter => recruiter.addedByName || 'Unknown organization admin',
       searchable: false,
       width: '18%',
       cell: recruiter => (
         <span className="data-table-cell-inline">
           <UserCheck size={15} />
-          <span>{recruiter.addedByName || 'Unknown tenant admin'}</span>
+          <span>{recruiter.addedByName || 'Unknown organization admin'}</span>
         </span>
       ),
     },
@@ -265,7 +265,7 @@ export default function TenantAdminDashboard() {
       showTopbarUserName
       onBrandClick={() => navigate('/tenant-admin')}
       onLogout={() => { logout(); navigate('/login?role=tenant-admin', { replace: true }); }}
-      profileLabel="Tenant administrator"
+      profileLabel="Organization administrator"
       brandName={profile?.companyName?.trim() || 'Organization'}
       brandLogoUrl={getTenantLogoUrl(
         profile?.companyLogoKey,
@@ -301,7 +301,7 @@ export default function TenantAdminDashboard() {
           toast.success('Organization branding updated');
         },
       } : undefined}
-      organizationNavigationLabel="Tenant settings"
+      organizationNavigationLabel="Organization settings"
       navigation={[
         {
           label: 'Manage',

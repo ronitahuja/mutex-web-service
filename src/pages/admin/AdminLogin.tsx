@@ -39,7 +39,7 @@ export default function AdminLogin() {
         <div className="adl-left-inner">
           <div className="adl-brand">
             <div className="adl-brand-icon"><BrandLogo /></div>
-            <span className="adl-brand-text">mutex</span>
+            <span className="adl-brand-text">Mutex</span>
           </div>
           <div className="adl-left-content">
             <div className="adl-shield"><ShieldCheck size={48} /></div>
@@ -49,7 +49,7 @@ export default function AdminLogin() {
             </p>
             <div className="adl-access-note">
               <span className="adl-access-dot" />
-              Only authorised mutex team members can access this area
+              Only authorised Mutex team members can access this area
             </div>
           </div>
         </div>
@@ -61,7 +61,7 @@ export default function AdminLogin() {
           <div className="adl-form-header">
             <div className="adl-form-icon"><ShieldCheck size={20} /></div>
             <h1 className="adl-form-title">Admin Sign In</h1>
-            <p className="adl-form-sub">Sign in to manage the mutex platform</p>
+            <p className="adl-form-sub">Sign in to manage the Mutex platform</p>
           </div>
 
           <form onSubmit={handleSubmit} className="adl-form" noValidate>
@@ -71,7 +71,7 @@ export default function AdminLogin() {
                 id="adl-email"
                 type="email"
                 className="adl-input"
-                placeholder="admin@mutex.dev"
+                placeholder="admin@company.com"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 autoComplete="email"

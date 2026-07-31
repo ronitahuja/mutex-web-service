@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import faviconUrl from '../assets/mutex-favicon-32x32.png?no-inline';
 
-const PAGE_TITLE = 'Mutex — Real-world coding, proven talent';
-const LOGIN_FAVICON_REVISION = '2026-07-28-login';
+const PAGE_TITLE = 'Mutex — See the proof before you hire';
+const LOGIN_FAVICON_REVISION = '2026-08-01-logo';
 
 function getLoginFaviconUrl() {
   const separator = faviconUrl.includes('?') ? '&' : '?';

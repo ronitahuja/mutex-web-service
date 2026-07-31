@@ -100,7 +100,7 @@ export function WorkspaceShell({
   onLogout,
   onUpdateProfile,
   profileLabel,
-  brandName = 'mutex',
+  brandName = 'Mutex',
   brandLogoUrl,
   themeColor,
   showNotifications = false,
@@ -162,7 +162,7 @@ export function WorkspaceShell({
   ]);
   useReloadDraft(workspaceFormDraftKey, persistedWorkspaceFormDraft);
   const accountMenuRef = useRef<HTMLDivElement>(null);
-  const resolvedBrandName = brandName.trim() || 'mutex';
+  const resolvedBrandName = brandName.trim() || 'Mutex';
   const showTenantLogo = Boolean(
     brandLogoUrl && failedBrandLogoUrl !== brandLogoUrl,
   );
@@ -573,7 +573,7 @@ export function WorkspaceShell({
                   <h2 id="mw-organization-dialog-title">
                     Organization settings
                   </h2>
-                  <p>Shared with every recruiter in this tenant.</p>
+                  <p>Shared with every recruiter in your organization.</p>
                 </div>
               </div>
               <button
@@ -590,13 +590,13 @@ export function WorkspaceShell({
             <form onSubmit={saveOrganization}>
               <div className="mw-organization-fixed">
                 <span>
-                  <small>Tenant admin name</small>
+                  <small>Organization admin name</small>
                   <strong>
                     {organizationSettings.tenantAdminName || '—'}
                   </strong>
                 </span>
                 <span>
-                  <small>Tenant admin email</small>
+                  <small>Organization admin email</small>
                   <strong>
                     {organizationSettings.tenantAdminEmail || '—'}
                   </strong>
@@ -609,7 +609,7 @@ export function WorkspaceShell({
                 </span>
                 <p>
                   Account identity details remain unchanged here. Company
-                  branding is shared across every workspace in this tenant.
+                  branding is shared across every workspace in your organization.
                 </p>
               </div>
 
@@ -682,7 +682,7 @@ export function WorkspaceShell({
                 <span>Theme</span>
                 <fieldset className="ad-theme-options">
                   <legend>
-                    Select the accent color used by this tenant.
+                    Select the accent color used across your organization.
                   </legend>
                   <div className="ad-theme-grid">
                     {TENANT_THEME_OPTIONS.map(theme => (

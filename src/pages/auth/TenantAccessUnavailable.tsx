@@ -43,10 +43,8 @@ export function TenantAccessUnavailable() {
                   className="mt-0.5 h-5 w-5 shrink-0 text-slate-500"
                 />
                 <p className="text-sm leading-6 text-slate-600">
-                  Your session has been securely signed out. A tenant
-                  administrator or recruiter cannot restore access; contact
-                  the platform administrator responsible for your
-                  organization.
+                  Your session has been signed out. Please contact the person
+                  who manages your organization’s Mutex account.
                 </p>
               </div>
             </div>

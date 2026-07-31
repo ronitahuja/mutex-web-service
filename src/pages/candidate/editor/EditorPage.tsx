@@ -204,10 +204,10 @@ export const EditorPage: React.FC<EditorPageProps> = ({ sessionId }) => {
         toast.dismiss(toastIdRef.current);
         toastIdRef.current = null;
       }
-      toast.success('Connected to container!');
+      toast.success('Workspace ready!');
     } else {
       if (!toastIdRef.current) {
-        toastIdRef.current = toast.loading('Connecting to container...', { duration: Infinity });
+        toastIdRef.current = toast.loading('Preparing your workspace...', { duration: Infinity });
       }
     }
     return () => {

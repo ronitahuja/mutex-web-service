@@ -107,7 +107,7 @@ export const Terminal: React.FC<TerminalProps> = ({
     xtermRef.current = term;
     fitAddonRef.current = fitAddon;
 
-    term.writeln('\x1b[90mConnecting to container...\x1b[0m');
+    term.writeln('\x1b[90mPreparing your workspace...\x1b[0m');
     if (!candidateToken) {
       term.writeln(
         '\r\n\x1b[31mCandidate authentication is no longer available. '
@@ -134,7 +134,10 @@ export const Terminal: React.FC<TerminalProps> = ({
       ws = new WebSocket(wsUrl);
 
       ws.onmessage = (event) => {
-        term.write(event.data);
+        const displayData = typeof event.data === 'string'
+          ? event.data.replaceAll('Container ready', 'Workspace ready')
+          : event.data;
+        term.write(displayData);
         if (event.data.includes('Container ready')) {
           onReadyRef.current?.();
         }
@@ -167,7 +170,7 @@ export const Terminal: React.FC<TerminalProps> = ({
           term.writeln('\r\n\x1b[31mThis terminal session is no longer available.\x1b[0m');
           return;
         }
-        term.writeln('\r\n\x1b[90mContainer connection lost. Retrying in 5 seconds...\x1b[0m');
+        term.writeln('\r\n\x1b[90mWorkspace connection lost. Retrying in 5 seconds...\x1b[0m');
         reconnectTimer = window.setTimeout(connect, 5000);
       };
     };

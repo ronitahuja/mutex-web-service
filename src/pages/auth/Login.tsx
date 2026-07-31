@@ -121,20 +121,20 @@ export const Login: React.FC = () => {
           </Link>
           <div className="login-left-headline">
             <h2 className="login-left-title">
-              {isTenantAdmin ? 'Manage your\norganization' : 'Hire smarter\nwith mutex'}
+              {isTenantAdmin ? 'Manage your\norganization' : 'Hire smarter\nwith Mutex'}
             </h2>
             <p className="login-left-sub">
               {isTenantAdmin
-                ? 'Manage recruiters and oversee your organization’s assessment operations.'
-                : 'Create real-world assessments and watch candidates solve them in action.'}
+                ? 'Manage your hiring team and keep every assessment experience consistent.'
+                : 'Create realistic assessments and see how candidates actually solve problems.'}
             </p>
           </div>
           <div className="login-left-stats">
-            <div className="login-stat"><span className="login-stat-num">Live</span><span className="login-stat-label">Interviews</span></div>
+            <div className="login-stat"><span className="login-stat-num">Real</span><span className="login-stat-label">Work</span></div>
             <div className="login-stat-divider" />
-            <div className="login-stat"><span className="login-stat-num">AI</span><span className="login-stat-label">Assistant</span></div>
+            <div className="login-stat"><span className="login-stat-num">AI</span><span className="login-stat-label">Insight</span></div>
             <div className="login-stat-divider" />
-            <div className="login-stat"><span className="login-stat-num">VS Code</span><span className="login-stat-label">Editor</span></div>
+            <div className="login-stat"><span className="login-stat-num">Clear</span><span className="login-stat-label">Evidence</span></div>
           </div>
         </div>
       </div>
@@ -162,13 +162,13 @@ export const Login: React.FC = () => {
           <h1 className="login-title">Welcome back</h1>
           <p className="login-subtitle">
             Sign in to {tenantContext?.companyName || 'your organization'} as a{' '}
-            {isTenantAdmin ? 'tenant administrator' : 'recruiter'}
+            {isTenantAdmin ? 'organization administrator' : 'recruiter'}
           </p>
 
           {tenantContextError && (
             <div className="login-tenant-error" role="alert">
-              This organization could not be resolved. Check the subdomain or
-              contact your platform administrator.
+              This organization workspace is unavailable. Check the web
+              address or contact your organization administrator.
             </div>
           )}
 
@@ -222,7 +222,7 @@ export const Login: React.FC = () => {
             >
               {loading
                 ? <span className="lf-spinner" />
-                : `Sign In as ${isTenantAdmin ? 'Tenant Admin' : 'Recruiter'}`}
+                : `Sign In as ${isTenantAdmin ? 'Organization Admin' : 'Recruiter'}`}
             </button>
           </form>
 

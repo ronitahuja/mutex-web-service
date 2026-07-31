@@ -34,101 +34,101 @@ import { getApiErrorMessage } from '../../utils/apiError';
 const platformFeatures = [
   {
     icon: Code2,
-    title: 'Real codebase challenges',
+    title: 'See how candidates really work',
     description:
-      'Turn an owned project archive into a focused assessment with a README, tests, timing, and a prepared Docker runtime.',
+      'Replace generic coding quizzes with practical challenges that reveal how candidates think, adapt, and deliver.',
     className: 'landing-next-card--wide',
   },
   {
     icon: Layers3,
-    title: 'Ready before invite',
+    title: 'Ready when candidates are',
     description:
-      'Candidate access stays locked until project indexing and the final saved runtime are actually ready.',
+      'Set up each challenge once, then invite with confidence knowing every candidate gets the same ready-to-use experience.',
   },
   {
     icon: Terminal,
-    title: 'A complete browser workspace',
+    title: 'Everything in one place',
     description:
-      'Candidates work across files, editor, terminal, preview, README, and test results without leaving the challenge.',
+      'Candidates can understand the task, do the work, check progress, and use approved AI support without switching between tools.',
   },
   {
     icon: Sparkles,
     title: 'AI on your terms',
     description:
-      'Choose the model, token allowances, system guardrails, and approved tools available during each challenge.',
+      'Give candidates AI access that matches your hiring policy, with clear boundaries for every challenge.',
     className: 'landing-next-card--wide',
   },
   {
     icon: BarChart3,
-    title: 'AI-use analytics',
+    title: 'See judgment, not just answers',
     description:
-      'Review how deliberately candidates use AI, validate its suggestions, manage their allowance, and convert assistance into tested results.',
+      'Understand how candidates question, verify, and improve AI suggestions—not simply whether they reached the answer.',
   },
   {
     icon: Monitor,
-    title: 'Live and recorded review',
+    title: 'Review the whole journey',
     description:
-      'Follow an active screen session, continue the conversation, or review the completed recording from the candidate row.',
+      'Bring progress, conversations, results, and recordings together when it is time to compare and decide.',
   },
   {
     icon: ShieldCheck,
-    title: 'Tenant-aware controls',
+    title: 'Your brand. Your hiring process.',
     description:
-      'Organization branding, role boundaries, challenge ownership, and candidate invitation scope stay server-controlled.',
+      'Give candidates a professional, branded experience while keeping access and decisions in the right hands.',
   },
 ];
 
 const workflowSteps = [
   {
     number: '01',
-    title: 'Create the challenge',
+    title: 'Create a realistic challenge',
     description:
-      'Start with a server-saved draft, add the brief and tests, then upload the codebase candidates should actually work in.',
+      'Turn a real problem from your team into a clear, repeatable assessment.',
   },
   {
     number: '02',
-    title: 'Prepare it once',
+    title: 'Let Mutex prepare everything',
     description:
-      'Mutex builds project context in the background. Final Save publishes the versioned runtime used by every candidate.',
+      'Save once and Mutex gets the assessment ready, giving every candidate a consistent starting point.',
   },
   {
     number: '03',
     title: 'Invite candidates',
     description:
-      'Add candidate emails individually. Each person receives a private link that resolves their identity and sends an OTP only after Start test.',
+      'Send a private invitation. Each candidate confirms their identity and begins when they are ready.',
   },
   {
     number: '04',
-    title: 'Review the evidence',
+    title: 'Choose with confidence',
     description:
-      'See completion, tests, live screen, recording, chat, approvals, and AI-use signals together—not just a final answer.',
+      'Compare results, completion time, AI usage, conversations, and recordings from one place.',
   },
 ];
 
 const trustItems = [
   {
     icon: KeyRound,
-    title: 'Invitation-scoped entry',
+    title: 'Private candidate invitations',
     description:
-      'Opaque links resolve candidate identity on the server. Candidates never type an email or choose a challenge at entry.',
+      'Every candidate enters through a private invitation linked to the right assessment.',
   },
   {
     icon: LockKeyhole,
-    title: 'Backend-enforced access',
+    title: 'The right access for each person',
     description:
-      'Role, tenant, ownership, candidate access, session state, and deadline checks remain authoritative beyond the UI.',
+      'Hiring teams and candidates only see the information and actions intended for them.',
   },
   {
     icon: Container,
-    title: 'Candidate-specific runtime',
+    title: 'A fair space for every attempt',
     description:
-      'Each active attempt receives its own deadline-bound workspace from the challenge’s published image mapping.',
+      'Each candidate gets their own focused assessment space and the same clear deadline.',
   },
   {
     icon: ShieldCheck,
-    title: 'Deliberate secret handling',
+    title: 'Protected company information',
     description:
-      'Provider credentials and challenge environment configuration are encrypted at rest and omitted from candidate APIs.',
+      'Sensitive account and challenge details stay protected and away from candidates.',
   },
 ];
 
@@ -168,14 +168,15 @@ export const LandingPage: React.FC = () => {
       setContactForm(initialContactForm);
       setContactStatus({
         type: 'success',
-        message: 'Thanks—your message has been sent. We will get back to you soon.',
+        message:
+          'Thanks—your request is in. We’ll contact you soon to learn about your hiring workflow.',
       });
     } catch (error) {
       setContactStatus({
         type: 'error',
         message: getApiErrorMessage(
           error,
-          'Your message could not be sent. Please try again.',
+          'We couldn’t send your request. Please try again.',
         ),
       });
     } finally {
@@ -195,30 +196,28 @@ export const LandingPage: React.FC = () => {
             <span className="landing-brand-mark">
               <BrandLogo />
             </span>
-            <span>mutex</span>
+            <span>Mutex</span>
           </a>
 
           <nav className="landing-next-nav-links" aria-label="Primary navigation">
-            <a href="#platform">Platform</a>
-            <a href="#experience">Experience</a>
-            <a href="#trust">Trust</a>
+            <a href="#platform">Why Mutex</a>
+            <a href="#experience">How it works</a>
+            <a href="#trust">Security</a>
             <a href="#contact">Contact</a>
           </nav>
 
           <div className="landing-next-nav-actions">
             <a
               className="landing-next-button landing-next-button--compact"
-              href={DEMO_VIDEO_URL}
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#contact"
             >
               <span className="landing-next-demo-label landing-next-demo-label--full">
-                See how it works
+                Book a product walkthrough
               </span>
               <span className="landing-next-demo-label landing-next-demo-label--short">
-                See demo
+                Talk to us
               </span>
-              <PlayCircle size={17} aria-hidden="true" />
+              <ArrowRight size={17} aria-hidden="true" />
             </a>
           </div>
         </div>
@@ -229,16 +228,16 @@ export const LandingPage: React.FC = () => {
           <div className="landing-next-hero-copy">
             <div className="landing-next-eyebrow">
               <span aria-hidden="true" />
-              AI-era technical assessments
+              Confident engineering hiring
             </div>
             <h1 id="landing-title">
-              In the AI era, judge
-              <span> how well people think with AI.</span>
+              Stop guessing who can do the job.
+              <span> See the proof before you hire.</span>
             </h1>
             <p>
-              Measure how candidates frame hard problems, use AI deliberately,
-              validate its output, and turn assistance into correct,
-              production-minded solutions.
+              Mutex shows how candidates solve realistic problems, work with
+              AI, and improve their solution—so your team can decide faster
+              without taking more time from your engineers.
             </p>
 
             <div className="landing-next-hero-actions">
@@ -248,18 +247,15 @@ export const LandingPage: React.FC = () => {
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Watch the product demo
-                <PlayCircle size={19} aria-hidden="true" />
-              </a>
-              <a className="landing-next-button landing-next-button--outlined" href="#platform">
-                Explore the platform
+                Watch the product tour
+                <PlayCircle size={18} aria-hidden="true" />
               </a>
             </div>
 
             <div className="landing-next-hero-proof" aria-label="Platform highlights">
-              <span><CheckCircle2 size={17} aria-hidden="true" /> Real codebases</span>
-              <span><CheckCircle2 size={17} aria-hidden="true" /> Prepared runtimes</span>
-              <span><CheckCircle2 size={17} aria-hidden="true" /> AI-use evidence</span>
+              <span><CheckCircle2 size={17} aria-hidden="true" /> Real work, not trivia</span>
+              <span><CheckCircle2 size={17} aria-hidden="true" /> Less interview busywork</span>
+              <span><CheckCircle2 size={17} aria-hidden="true" /> Evidence your team can review</span>
             </div>
           </div>
 
@@ -274,28 +270,28 @@ export const LandingPage: React.FC = () => {
                 </div>
                 <div className="landing-next-ide-title">
                   <GitBranch size={14} aria-hidden="true" />
-                  checkout-service / candidate-workspace
+                  Checkout challenge
                 </div>
                 <div className="landing-next-live-pill">
                   <span aria-hidden="true" />
-                  Session active
+                  Assessment in progress
                 </div>
               </div>
 
               <div className="landing-next-ide-body">
                 <aside className="landing-next-file-tree" aria-label="Example project files">
-                  <strong>EXPLORER</strong>
-                  <div><Braces size={14} aria-hidden="true" /> src</div>
-                  <div className="is-active"><FileCode2 size={14} aria-hidden="true" /> checkout.ts</div>
-                  <div><FileCode2 size={14} aria-hidden="true" /> pricing.ts</div>
-                  <div><FileCode2 size={14} aria-hidden="true" /> checkout.test.ts</div>
-                  <div><FileCode2 size={14} aria-hidden="true" /> README.md</div>
+                  <strong>CHALLENGE</strong>
+                  <div><Braces size={14} aria-hidden="true" /> Your work</div>
+                  <div className="is-active"><FileCode2 size={14} aria-hidden="true" /> Checkout</div>
+                  <div><FileCode2 size={14} aria-hidden="true" /> Pricing</div>
+                  <div><FileCode2 size={14} aria-hidden="true" /> Checks</div>
+                  <div><FileCode2 size={14} aria-hidden="true" /> Challenge brief</div>
                 </aside>
 
                 <div className="landing-next-editor">
                   <div className="landing-next-tab">
                     <FileCode2 size={14} aria-hidden="true" />
-                    checkout.ts
+                    Checkout
                   </div>
                   <div className="landing-next-code" aria-hidden="true">
                     <ol>
@@ -312,11 +308,11 @@ export const LandingPage: React.FC = () => {
 
                   <div className="landing-next-terminal">
                     <div className="landing-next-terminal-head">
-                      <span>TERMINAL</span>
-                      <span>TEST RESULTS</span>
+                      <span>PROGRESS</span>
+                      <span>RESULTS</span>
                     </div>
                     <div className="landing-next-terminal-line">
-                      <span>$</span> npm test -- checkout
+                      <span>→</span> Checking your solution…
                     </div>
                     <div className="landing-next-test-line">
                       <CheckCircle2 size={14} aria-hidden="true" />
@@ -332,14 +328,14 @@ export const LandingPage: React.FC = () => {
                     AI assistant
                   </div>
                   <div className="landing-next-review-bubble">
-                    I found the failing path in <code>checkout.ts</code>. Want a hint or a test-first plan?
+                    I found where the result changes unexpectedly. Would you like a hint or a plan for checking it?
                   </div>
                   <div className="landing-next-review-meta">
                     <Clock3 size={14} aria-hidden="true" />
-                    Budget and tools set by recruiter
+                    Guidance set by your hiring team
                   </div>
                   <div className="landing-next-composer" aria-hidden="true">
-                    Ask about this challenge
+                    Ask for help with this challenge
                     <ArrowRight size={15} />
                   </div>
                 </aside>
@@ -349,8 +345,8 @@ export const LandingPage: React.FC = () => {
             <div className="landing-next-floating-card landing-next-floating-card--runtime">
               <Container size={18} aria-hidden="true" />
               <span>
-                <small>Runtime</small>
-                Prepared before invite
+                <small>Challenge</small>
+                Ready before the invitation
               </span>
               <CheckCircle2 size={17} aria-hidden="true" />
             </div>
@@ -358,8 +354,8 @@ export const LandingPage: React.FC = () => {
             <div className="landing-next-floating-card landing-next-floating-card--evidence">
               <BarChart3 size={18} aria-hidden="true" />
               <span>
-                <small>AI-use signal</small>
-                Ask → verify → solve
+                <small>Problem-solving insight</small>
+                Ask → check → improve
               </span>
             </div>
           </div>
@@ -367,24 +363,25 @@ export const LandingPage: React.FC = () => {
 
         <section className="landing-next-signal-strip" aria-label="Mutex platform capabilities">
           <div>
-            <span>Real codebase</span>
-            <span>Background indexing</span>
-            <span>Versioned runtime</span>
-            <span>Private invite + OTP</span>
-            <span>Live review</span>
-            <span>AI-use analytics</span>
+            <span>Job-relevant challenges</span>
+            <span>Prepared automatically</span>
+            <span>Consistent candidate experience</span>
+            <span>Private invitations</span>
+            <span>Recorded review</span>
+            <span>Clearer hiring decisions</span>
           </div>
         </section>
 
         <section className="landing-next-section" id="platform" aria-labelledby="platform-title">
           <div className="landing-next-section-heading">
             <div>
-              <span className="landing-next-kicker">One assessment workspace</span>
-              <h2 id="platform-title">From codebase to defensible hiring signal.</h2>
+              <span className="landing-next-kicker">Everything your hiring team needs</span>
+              <h2 id="platform-title">Generic tests show what candidates remember. Mutex shows how they work.</h2>
             </div>
             <p>
-              Mutex keeps challenge authoring, candidate execution, AI policy,
-              live evidence, and review in one focused workflow.
+              Create the assessment, invite candidates, follow progress, and
+              review every meaningful result without stitching together
+              separate tools.
             </p>
           </div>
 
@@ -403,11 +400,12 @@ export const LandingPage: React.FC = () => {
 
         <section className="landing-next-section landing-next-workflow" aria-labelledby="workflow-title">
           <div className="landing-next-workflow-copy">
-            <span className="landing-next-kicker">A deliberate workflow</span>
-            <h2 id="workflow-title">Prepare once. Evaluate every candidate in context.</h2>
+            <span className="landing-next-kicker">A smoother hiring workflow</span>
+            <h2 id="workflow-title">Create once. Give every candidate a consistent experience.</h2>
             <p>
-              Runtime construction does not wait for the candidate. Invitation
-              controls unlock only when the challenge is ready to run.
+              Set up the challenge once, then invite with confidence. Every
+              candidate gets a fair, job-relevant experience from the moment
+              they begin.
             </p>
             <a
               className="landing-next-inline-link"
@@ -415,7 +413,7 @@ export const LandingPage: React.FC = () => {
               target="_blank"
               rel="noopener noreferrer"
             >
-              Watch the workflow
+              See the full workflow
               <ExternalLink size={17} aria-hidden="true" />
             </a>
           </div>
@@ -436,8 +434,8 @@ export const LandingPage: React.FC = () => {
         <section className="landing-next-section" id="experience" aria-labelledby="experience-title">
           <div className="landing-next-section-heading landing-next-section-heading--center">
             <div>
-              <span className="landing-next-kicker">Two focused experiences</span>
-              <h2 id="experience-title">Clear for candidates. Complete for hiring teams.</h2>
+              <span className="landing-next-kicker">Built for both sides</span>
+              <h2 id="experience-title">Easy for candidates. Clear for hiring teams.</h2>
             </div>
           </div>
 
@@ -445,45 +443,46 @@ export const LandingPage: React.FC = () => {
             <article className="landing-next-role landing-next-role--candidate">
               <div className="landing-next-role-label">
                 <Terminal size={18} aria-hidden="true" />
-                Candidate workspace
+                For candidates
               </div>
-              <h3>Everything needed to solve the challenge—nothing to configure.</h3>
+              <h3>Everything candidates need to do their best work, ready when they arrive.</h3>
               <p>
-                Candidates open their private link, choose Start test, verify
-                the OTP, share the required screen once, and enter a timed
-                workspace prepared for that challenge.
+                Candidates open a private invitation, confirm their identity,
+                share their screen once, and begin a focused assessment that
+                is ready from the first click.
               </p>
               <ul>
-                <li><CheckCircle2 size={18} aria-hidden="true" /> Files, terminal, preview, README, and tests</li>
-                <li><CheckCircle2 size={18} aria-hidden="true" /> Project-aware AI in the selected mode</li>
-                <li><CheckCircle2 size={18} aria-hidden="true" /> One deadline derived from the server session</li>
+                <li><CheckCircle2 size={18} aria-hidden="true" /> The brief, their work, progress, and results in one place</li>
+                <li><CheckCircle2 size={18} aria-hidden="true" /> AI guidance that understands the challenge</li>
+                <li><CheckCircle2 size={18} aria-hidden="true" /> One clear deadline for the entire assessment</li>
               </ul>
               <div className="landing-next-role-note">
                 <KeyRound size={18} aria-hidden="true" />
-                Candidate access starts from the invitation in their email.
+                Every candidate starts from the private invitation sent to their email.
               </div>
             </article>
 
             <article className="landing-next-role landing-next-role--recruiter">
               <div className="landing-next-role-label">
                 <Users size={18} aria-hidden="true" />
-                Hiring-team workspace
+                For hiring teams
               </div>
-              <h3>Author, invite, monitor, and review without stitching tools together.</h3>
+              <h3>Run every assessment from one place—and give engineers their time back.</h3>
               <p>
-                Build a repeatable challenge, invite candidates, observe active
-                work, and review the full evidence behind each outcome.
+                Create a reusable challenge, invite candidates, follow
+                progress, and compare results without chasing updates across
+                scattered tools.
               </p>
               <ul>
-                <li><CheckCircle2 size={18} aria-hidden="true" /> Persistent drafts and readiness-aware final save</li>
-                <li><CheckCircle2 size={18} aria-hidden="true" /> Candidate status, live screen, recording, and chat</li>
-                <li><CheckCircle2 size={18} aria-hidden="true" /> AI-use analytics, approvals, and policy controls</li>
+                <li><CheckCircle2 size={18} aria-hidden="true" /> Reusable challenges ready for every candidate</li>
+                <li><CheckCircle2 size={18} aria-hidden="true" /> Progress, conversations, results, and recordings together</li>
+                <li><CheckCircle2 size={18} aria-hidden="true" /> Clear insight into problem-solving and responsible AI use</li>
               </ul>
               <div className="landing-next-role-insight">
                 <BarChart3 size={20} aria-hidden="true" />
                 <div>
-                  <strong>Evaluate AI judgment, not AI avoidance.</strong>
-                  <span>See whether assistance made the solution faster, safer, and more correct.</span>
+                  <strong>See judgment, not just the final answer.</strong>
+                  <span>Understand how each candidate approached the work, checked suggestions, and improved the result.</span>
                 </div>
               </div>
             </article>
@@ -495,12 +494,12 @@ export const LandingPage: React.FC = () => {
             <div className="landing-next-trust-icon">
               <ShieldCheck size={28} aria-hidden="true" />
             </div>
-            <span className="landing-next-kicker">Security and privacy by boundary</span>
-            <h2 id="trust-title">Access is enforced where the data lives.</h2>
+            <span className="landing-next-kicker">Built for trust</span>
+            <h2 id="trust-title">Protect candidate privacy and your hiring process.</h2>
             <p>
-              Mutex does not rely on hidden buttons for protection. Sensitive
-              actions are checked against current identity, tenant, challenge
-              owner, invitation, session status, and deadline.
+              Every candidate interaction reflects your company. Mutex keeps
+              invitations private, access controlled, and sensitive
+              information protected from start to finish.
             </p>
           </div>
 
@@ -518,19 +517,20 @@ export const LandingPage: React.FC = () => {
 
           <p className="landing-next-trust-note">
             <LockKeyhole size={17} aria-hidden="true" />
-            Runtime environment values are process-visible inside their
-            candidate container, so assessment-scoped credentials should still
-            be short-lived and least-privileged.
+            Candidates see only what they need, while your company’s sensitive
+            information stays protected.
           </p>
         </section>
 
         <section className="landing-next-cta" aria-labelledby="cta-title">
           <div>
-            <span className="landing-next-kicker">Hiring signal for the AI era</span>
-            <h2 id="cta-title">Make the interview feel like the job.</h2>
+            <span className="landing-next-kicker">The cost of guessing</span>
+            <h2 id="cta-title">The wrong evidence can cost you the right candidate.</h2>
             <p>
-              See the complete workflow in the product demo or contact us to
-              discuss access for your hiring team.
+              A final answer can hide how someone reasoned, checked AI
+              suggestions, or recovered from mistakes. Without that context,
+              strong candidates are easier to overlook and uncertain decisions
+              take longer.
             </p>
           </div>
           <div className="landing-next-cta-actions">
@@ -538,31 +538,24 @@ export const LandingPage: React.FC = () => {
               Contact us
               <Mail size={18} aria-hidden="true" />
             </a>
-            <a
-              className="landing-next-cta-secondary"
-              href={DEMO_VIDEO_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Watch demo
-              <ExternalLink size={15} aria-hidden="true" />
-            </a>
           </div>
         </section>
 
         <section className="landing-next-contact" id="contact" aria-labelledby="contact-title">
           <div className="landing-next-contact-copy">
-            <span className="landing-next-kicker">Contact us</span>
-            <h2 id="contact-title">Build a more realistic technical interview.</h2>
+            <span className="landing-next-kicker">See Mutex in your hiring workflow</span>
+            <h2 id="contact-title">Make your next technical hire easier to trust.</h2>
             <p>
-              Tell us about your hiring workflow, team, or access question. We
-              will reply to the email address you provide.
+              Tell us what roles you hire for and where your current process
+              slows down. We’ll show you how Mutex can bring each challenge,
+              candidate experience, and hiring review into one place.
             </p>
             <div className="landing-next-contact-note">
               <Mail size={20} aria-hidden="true" />
               <span>
-                <strong>Need an account?</strong>
-                Use this form and we will help you find the right access path.
+                <strong>Planning your next hiring round?</strong>
+                Share your workflow and we’ll show you where Mutex can save
+                time and remove guesswork.
               </span>
             </div>
           </div>
@@ -661,7 +654,7 @@ export const LandingPage: React.FC = () => {
               type="submit"
               disabled={contactSubmitting}
             >
-              {contactSubmitting ? 'Sending…' : 'Send message'}
+              {contactSubmitting ? 'Sending request…' : 'Request a walkthrough'}
               {!contactSubmitting && <Send size={18} aria-hidden="true" />}
             </button>
           </form>
@@ -675,11 +668,11 @@ export const LandingPage: React.FC = () => {
               <span className="landing-brand-mark landing-brand-mark--footer">
                 <BrandLogo />
               </span>
-              <span>mutex</span>
+              <span>Mutex</span>
             </Link>
             <p>
-              Real-world technical interviews with prepared runtimes,
-              controlled AI, and reviewable evidence.
+              Replace guesswork with clear evidence of how candidates think,
+              solve, and work with AI.
             </p>
             <div className="landing-next-socials" aria-label="Mutex social links">
               {SOCIAL_LINKS.map(({ label, url }) => (
@@ -698,10 +691,10 @@ export const LandingPage: React.FC = () => {
           </div>
 
           <div>
-            <h3>Platform</h3>
-            <a href="#platform">Capabilities</a>
+            <h3>Why Mutex</h3>
+            <a href="#platform">What your team gets</a>
             <a href="#experience">Candidate experience</a>
-            <a href="#trust">Security model</a>
+            <a href="#trust">Trust and privacy</a>
             <a
               href={DEMO_VIDEO_URL}
               target="_blank"
@@ -713,10 +706,10 @@ export const LandingPage: React.FC = () => {
 
           <div>
             <h3>Product</h3>
-            <a href="#platform">Real codebases</a>
-            <a href="#platform">AI policy controls</a>
-            <a href="#experience">AI-use analytics</a>
-            <a href="#experience">Live and recorded review</a>
+            <a href="#platform">Job-relevant challenges</a>
+            <a href="#platform">AI guidance</a>
+            <a href="#experience">Problem-solving insights</a>
+            <a href="#experience">Recorded review</a>
           </div>
 
           <div>
@@ -730,13 +723,13 @@ export const LandingPage: React.FC = () => {
             >
               See how it works
             </a>
-            <span>Candidate access is invitation-only</span>
+            <span>Private candidate invitations</span>
           </div>
         </div>
 
         <div className="landing-next-footer-bottom">
           <p>© {new Date().getFullYear()} Mutex. All rights reserved.</p>
-          <p>Measure how people solve—not what they memorize.</p>
+          <p>Hire for how people solve—not what they memorize.</p>
         </div>
       </footer>
     </div>
