@@ -63,7 +63,7 @@
 - Valid recruiter/tenant/admin sessions must redirect away from login and public-root routes to their role home; successful login navigation replaces the login history entry.
 - Unknown paths redirect safely.
 - The apex `/` is public marketing and contains no sign-in action. Tenant
-  account login exists only on a configured `<subdomain>.mutex.com` (or
+  account login exists only on a configured `<subdomain>.<root-domain>` (or
   `<subdomain>.localhost`) host. Frontend host detection may shape routing and
   branding but never supplies an authoritative tenant ID; the backend resolves
   and enforces trusted Origin/Host context against JWT and persistence.
@@ -117,7 +117,8 @@
 
 - Before changing a service, inspect matching backend controller, method, DTO, security matcher, response envelope, and ownership logic.
 - Match HTTP method, exact path, path/query parameter names, JSON/form-data shape, content type, and wrapped/raw response.
-- Use the shared Axios origin (`VITE_API_BASE_URL` fallback) for new ordinary REST calls.
+- Use the shared API origin derived from `VITE_ROOT_DOMAIN` (or the optional
+  `VITE_API_BASE_URL` override) for new ordinary REST calls.
 - Do not copy the hardcoded admin origin; fix it only as a coordinated task.
 - Use `encodeURIComponent` for user-controlled path/query values such as email/file path.
 - Keep upload endpoints as FormData with correct field names.

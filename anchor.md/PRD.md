@@ -384,7 +384,9 @@ Mutex is a B2B technical-interview platform centered on realistic codebases rath
 ## Local Development Acceptance
 
 - Complete app starts with backend `./run.sh` and frontend `npm run dev` in two terminals.
-- Frontend uses `VITE_API_BASE_URL` with local fallback for ordinary integrations.
+- Frontend derives standard production origins from `VITE_ROOT_DOMAIN`, keeps
+  `VITE_API_BASE_URL` as an optional override, and uses the local API fallback
+  when neither is configured.
 - Backend remains at port `8080` for standard development.
 - Frontend does not start or configure infrastructure. Backend data dependencies are managed Atlas/Aiven services; only on-demand code-execution containers remain a backend Docker concern.
 - No backend Atlas/Aiven/R2 credential or Redis URI may enter frontend source,

@@ -17,7 +17,7 @@ The page has two distinct primary journeys:
 Candidates do not sign up from the landing page. They enter through the opaque
 invitation link delivered by a recruiter. The public page deliberately does
 not advertise or link to any account sign-in. Recruiters and tenant admins
-enter through their organization's `<subdomain>.mutex.com` frontend.
+enter through their organization's `<subdomain>.<root-domain>` frontend.
 
 ## Information Architecture
 
@@ -121,15 +121,19 @@ At tablet and phone widths:
 All REST, Fetch, and WebSocket consumers derive their origin from
 `src/services/apiConfig.ts`:
 
-- `VITE_API_BASE_URL` is trimmed and normalized once.
+- `VITE_ROOT_DOMAIN` is the standard single source for the public API and
+  tenant hosts.
+- `VITE_API_BASE_URL` is an optional non-standard-layout override and is
+  trimmed and normalized once.
 - local development defaults to `http://localhost:8080`;
 - WebSocket consumers derive `ws://` or `wss://` from the same value.
-- `VITE_TENANT_ROOT_DOMAINS` controls frontend subdomain detection and defaults
-  to `mutex.com,localhost`; `a.localhost:5173` is the local Tenant A shape.
+- `VITE_TENANT_ROOT_DOMAINS` is an optional override; otherwise the frontend
+  derives `<root-domain>,localhost` from `VITE_ROOT_DOMAIN`.
+- `a.localhost:5173` is the local Tenant A shape.
 
-Production builds must set `VITE_API_BASE_URL` to the public TLS backend
-origin. Individual services must not add their own localhost fallback or
-hardcoded production URL.
+Standard production builds must set `VITE_ROOT_DOMAIN`; the public TLS backend
+and tenant roots are derived from it. Individual services must not add their
+own localhost fallback or hardcoded production URL.
 
 Public destinations are configured in `.env.example`:
 

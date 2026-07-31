@@ -1,9 +1,13 @@
-const configuredRootDomains = (
-  import.meta.env.VITE_TENANT_ROOT_DOMAINS || 'mutex.com,localhost'
-)
-  .split(',')
-  .map((value: string) => value.trim().toLowerCase().replace(/^\./, ''))
-  .filter(Boolean);
+import {
+  TENANT_ROOT_DOMAIN,
+  TENANT_ROOT_DOMAINS,
+} from '../services/deploymentConfig';
+
+export { TENANT_ROOT_DOMAIN };
+
+export function getTenantHostname(subdomain: string): string {
+  return `${subdomain}.${TENANT_ROOT_DOMAIN}`;
+}
 
 const reservedSubdomains = new Set([
   'admin',
@@ -19,7 +23,7 @@ export function getTenantSubdomain(
   hostname = window.location.hostname,
 ): string | null {
   const normalized = hostname.trim().toLowerCase();
-  for (const rootDomain of configuredRootDomains) {
+  for (const rootDomain of TENANT_ROOT_DOMAINS) {
     const suffix = `.${rootDomain}`;
     if (!normalized.endsWith(suffix)) continue;
 

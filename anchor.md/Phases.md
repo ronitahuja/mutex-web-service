@@ -387,6 +387,6 @@ Delivered on 2026-07-25:
   older recruiter browser harness still needs its renamed skill-input selector
   updated.
 - Delivered 2026-07-29: added tenant-root frontend routing for
-  `<subdomain>.mutex.com` and `<subdomain>.localhost`, tenant-branded login
+  `<subdomain>.<root-domain>` and `<subdomain>.localhost`, tenant-branded login
   context, and platform tenant subdomain create/edit fields. Backend
   Origin/Host enforcement remains authoritative.

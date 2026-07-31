@@ -117,8 +117,9 @@ Recruiter and tenant-admin state uses the lesser of the signed JWT expiry and a 
 `src/services/api.ts`:
 
 - Uses the normalized `API_BASE_URL` exported by
-  `src/services/apiConfig.ts`. That shared module reads
-  `VITE_API_BASE_URL` and defaults local development to
+  `src/services/apiConfig.ts`. The shared deployment configuration derives it
+  from `VITE_ROOT_DOMAIN`, accepts `VITE_API_BASE_URL` only as an optional
+  non-standard-layout override, and defaults local development to
   `http://localhost:8080`.
 - Adds the ordinary Bearer token.
 - Rejects/removes the direct token mirror when the hydrated session is missing or expired.

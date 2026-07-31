@@ -26,16 +26,18 @@ The public frontend is served at `http://localhost:5173`. Tenant development
 uses a DNS-label subdomain such as `http://acme.localhost:5173`; create or edit
 the matching tenant subdomain in the platform Tenants page first.
 
-For a production build, provide the public TLS backend origin once:
+For a standard production build, provide the public root domain once:
 
 ```bash
-VITE_API_BASE_URL=https://api.mutex.com \
-VITE_TENANT_ROOT_DOMAINS=mutex.com \
+VITE_ROOT_DOMAIN=cort-ai.in \
 npm run build
 ```
 
-REST, streaming Fetch, and WebSocket clients all derive from that value through
-`src/services/apiConfig.ts`.
+The frontend derives `https://api.cort-ai.in`, `wss://api.cort-ai.in`, and the
+tenant root `cort-ai.in` from that value. `VITE_API_BASE_URL` and
+`VITE_TENANT_ROOT_DOMAINS` remain optional overrides for non-standard host
+layouts. Vercel must receive `VITE_ROOT_DOMAIN` as a build-time environment
+variable and be redeployed after it changes.
 
 Copy `.env.example` and set the exact Mutex YouTube demo plus X, YouTube, and
 LinkedIn profile URLs before deployment. The public landing page validates

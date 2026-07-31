@@ -67,7 +67,7 @@ npm run dev
 ### Public and authentication
 
 - Apex landing page with demo/contact journeys and no sign-in entry point.
-- Tenant host routing: `<subdomain>.mutex.com` (or
+- Tenant host routing: `<subdomain>.<root-domain>` (or
   `<subdomain>.localhost:5173` locally) routes `/` to the tenant login, loads
   public company/logo/theme context from the backend, and keeps account,
   onboarding, invitation, and workspace traffic on that host.
@@ -584,10 +584,11 @@ Before ending any task:
   inspection confirms the final desktop layout and exact 390px/320px mobile
   emulation have zero document overflow; Sign in remains visible on mobile
   and the compact label becomes `See demo` only at 360px and below.
-- `services/apiConfig.ts` now normalizes `VITE_API_BASE_URL` once and exports
-  both HTTP and derived WebSocket origins. Admin auth, Axios, AI streaming,
-  terminal, editor, capture, and recording consumers no longer keep
-  independent localhost fallbacks.
+- `services/deploymentConfig.ts` now derives the standard API and tenant hosts
+  from `VITE_ROOT_DOMAIN`; `services/apiConfig.ts` exports the resulting HTTP
+  and WebSocket origins. Optional host-layout overrides remain centralized.
+  Admin auth, Axios, AI streaming, terminal, editor, capture, and recording
+  consumers no longer keep independent localhost fallbacks.
 - Frontend lint and production build passed. Production-preview inspection
   passed at 1440×1000 and exact 390×844 emulation with `scrollWidth ===
   clientWidth`; every in-page navigation target exists.

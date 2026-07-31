@@ -38,6 +38,10 @@ import type { PageResponse } from '../../types';
 import { useServerTable } from '../../hooks/useServerTable';
 import { emptyPage } from '../../utils/pagination';
 import {
+  getTenantHostname,
+  TENANT_ROOT_DOMAIN,
+} from '../../utils/tenantHost';
+import {
   readReloadDraft,
   useReloadDraft,
 } from '../../hooks/useReloadDraft';
@@ -778,7 +782,7 @@ export default function AdminDashboard() {
                       .replace(/[^a-z0-9-]/g, ''),
                   })}
                 />
-                <span>.mutex.com</span>
+                <span>.{TENANT_ROOT_DOMAIN}</span>
               </div>
             </Field>
             <Field label="Company Logo" required>
@@ -1032,7 +1036,7 @@ function TenantDirectoryTable({
           <strong>{tenant.companyName}</strong>
           <small className="ad-tenant-id">
             {tenant.subdomain
-              ? `${tenant.subdomain}.mutex.com`
+              ? getTenantHostname(tenant.subdomain)
               : 'Subdomain not configured'}
           </small>
         </span>

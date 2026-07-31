@@ -468,7 +468,9 @@ contact-administrator copy in tab storage.
 
 ### Main client: `services/api.ts`
 
-- Base URL: `VITE_API_BASE_URL`, fallback `http://localhost:8080`.
+- Base URL: derived as `https://api.<VITE_ROOT_DOMAIN>` for the standard
+  production layout, optional `VITE_API_BASE_URL` override, and
+  `http://localhost:8080` local fallback.
 - JSON content type and 30-second timeout.
 - Reads the hydrated Zustand session, verifies `isAuthenticated`, token presence, and future `expiresAt`, mirrors the valid token to `mutex_token`, and removes the direct key when invalid.
 - Adds `Authorization: Bearer <token>` only for an active session.
