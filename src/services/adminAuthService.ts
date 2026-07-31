@@ -1,8 +1,15 @@
 import axios from 'axios';
 import { useAdminStore } from '../store/adminAuthStore';
 import { isSessionActive } from '../utils/session';
+import type {
+  ApiResponse,
+  PageRequest,
+  PageResponse,
+} from '../types';
+import { pageParams } from '../utils/pagination';
+import { API_BASE_URL } from './apiConfig';
 
-const adminApi = axios.create({ baseURL: 'http://localhost:8080' });
+const adminApi = axios.create({ baseURL: API_BASE_URL });
 
 // Inject admin JWT from localStorage on every request
 adminApi.interceptors.request.use((config) => {
@@ -36,9 +43,22 @@ export const adminAuthService = {
     return res.data.data as { token: string; id: string; email: string; name: string };
   },
 
-  listAdmins: async () => {
-    const res = await adminApi.get('/api/admin/auth/users');
-    return res.data as { id: string; email: string; name: string; createdBy: string; createdAt: string }[];
+  listAdmins: async (request: PageRequest) => {
+    type AdminDirectoryEntry = {
+      id: string;
+      email: string;
+      name: string;
+      emailVerified: boolean;
+      phoneVerified: boolean;
+      createdBy: string;
+      createdAt: string;
+    };
+    const res = await adminApi.get<
+      ApiResponse<PageResponse<AdminDirectoryEntry>>
+    >('/api/admin/auth/users', {
+      params: pageParams(request),
+    });
+    return res.data.data;
   },
 
   addAdmin: async (email: string, password: string, name: string) => {

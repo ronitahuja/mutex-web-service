@@ -132,9 +132,17 @@ const TreeNode: React.FC<TreeNodeProps> = ({ node, depth, currentPath, onFileCli
 
 interface FileExplorerProps {
   onFileClick: (path: string) => void;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
 }
 
-export const FileExplorer: React.FC<FileExplorerProps> = ({ onFileClick }) => {
+export const FileExplorer: React.FC<FileExplorerProps> = ({
+  onFileClick,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+}) => {
   const { fileTree, currentFile } = useEditorStore();
 
   const tree = useMemo(() => buildTree(fileTree || []), [fileTree]);
@@ -152,6 +160,16 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({ onFileClick }) => {
       ))}
       {fileTree?.length === 0 && (
         <p className="vsc-explorer-empty">No files yet</p>
+      )}
+      {hasMore && onLoadMore && (
+        <button
+          type="button"
+          className="vsc-explorer-load-more"
+          disabled={loadingMore}
+          onClick={onLoadMore}
+        >
+          {loadingMore ? 'Loading files…' : 'Load more files'}
+        </button>
       )}
     </div>
   );

@@ -1,8 +1,27 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { Files, Send, Bot, TerminalSquare, X, MonitorPlay } from 'lucide-react';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+} from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  Bot,
+  Files,
+  LogOut,
+  MonitorPlay,
+  Send,
+  TerminalSquare,
+  X,
+} from 'lucide-react';
 import { projectService } from '../../../services/projectService';
+import { authService } from '../../../services/authService';
 import { useEditorStore } from '../../../store/editorStore';
 import { useTimerStore } from '../../../store/timerStore';
 import { useAuthStore } from '../../../store/authStore';
@@ -12,25 +31,93 @@ import { CodeEditor } from './CodeEditor';
 import { AiChat } from './AiChat';
 import { Terminal } from './Terminal';
 import { SubmitModal } from './SubmitModal';
+import { FinishTestModal } from './FinishTestModal';
 import { Timer } from './Timer';
 import { Button } from '../../../components/ui/Button';
 import { Spinner } from '../../../components/ui/Spinner';
 import toast from 'react-hot-toast';
 import axios from 'axios';
 import CandidateChat from '../../../components/chat/CandidateChat';
+import type { CandidateChatHandle } from '../../../components/chat/CandidateChat';
 import { BrandLogo } from '../../../components/BrandLogo';
+import { getTenantLogoUrl } from '../../../services/recruiterBrandingService';
+import {
+  getTenantThemeStyle,
+  normalizeTenantThemeColor,
+} from '../../../utils/tenantTheme';
+import { API_BASE_URL } from '../../../services/apiConfig';
+import { saveCandidateCompletionBranding } from '../../../utils/candidateCompletion';
 
 // No mock projects. Fallback handled by UI state.
 
-export const EditorPage: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
+interface EditorPageProps {
+  sessionId?: string;
+}
+
+export const EditorPage: React.FC<EditorPageProps> = ({ sessionId }) => {
+  const { id: routeSessionId } = useParams<{ id: string }>();
+  const id = sessionId || routeSessionId;
   const navigate = useNavigate();
   const { setCurrentFile, openFile } = useEditorStore();
-  const { start, setElapsed, reset } = useTimerStore();
+  const { start, pause, setElapsed, reset } = useTimerStore();
+  const user = useAuthStore(state => state.user);
+  const updateUser = useAuthStore(state => state.updateUser);
+  const logout = useAuthStore(state => state.logout);
+  const candidate = user?.role === 'CANDIDATE' ? user : null;
+  const { data: currentCandidateProfile } = useQuery({
+    queryKey: ['auth', 'candidate-profile', candidate?.id],
+    queryFn: authService.getProfile,
+    enabled: Boolean(candidate),
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+  });
+  const brandedCandidate =
+    currentCandidateProfile?.role === 'CANDIDATE'
+      ? currentCandidateProfile
+      : candidate;
+  const candidateCompanyName =
+    brandedCandidate?.companyName?.trim() || 'Organization';
+  const candidateThemeColor = normalizeTenantThemeColor(
+    brandedCandidate?.themeColor,
+  );
+  const candidateCompanyLogoKey = brandedCandidate?.companyLogoKey;
+  const candidateLogoUrl = getTenantLogoUrl(
+    candidateCompanyLogoKey,
+  );
+  const [failedCandidateLogoUrl, setFailedCandidateLogoUrl] =
+    useState<string | null>(null);
+  const visibleCandidateLogoUrl =
+    candidateLogoUrl !== failedCandidateLogoUrl
+      ? candidateLogoUrl
+      : undefined;
+  const candidateThemeStyle = getTenantThemeStyle(candidateThemeColor);
+
+  useEffect(() => {
+    if (currentCandidateProfile?.role !== 'CANDIDATE') return;
+    updateUser({
+      tenantId: currentCandidateProfile.tenantId,
+      companyName: currentCandidateProfile.companyName,
+      companyLogoKey: currentCandidateProfile.companyLogoKey,
+      themeColor: normalizeTenantThemeColor(
+        currentCandidateProfile.themeColor,
+      ),
+    });
+  }, [
+    currentCandidateProfile,
+    updateUser,
+  ]);
 
   const [bottomTab, setBottomTab] = useState<'terminal' | 'readme' | 'tests' | 'preview'>('terminal');
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [showFinishModal, setShowFinishModal] = useState(false);
+  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const handleCloseSubmit = useCallback(() => setShowSubmitModal(false), []);
   const [previewPort, setPreviewPort] = useState<number | null>(null);
+  const handlePreviewOpen = useCallback((port: number) => {
+    setPreviewPort(port);
+    setBottomTab('preview');
+  }, []);
 
   // Panel visibility toggles — exactly like VS Code
   const [showSidebar, setShowSidebar] = useState(true);
@@ -38,6 +125,10 @@ export const EditorPage: React.FC = () => {
   const [showChatPanel, setShowChatPanel] = useState(true);
 
   const [isContainerReady, setIsContainerReady] = useState(false);
+  const [deadlineExpired, setDeadlineExpired] = useState(false);
+  const [timeoutFinalization, setTimeoutFinalization] = useState<
+    'idle' | 'finalizing' | 'completed' | 'failed'
+  >('idle');
   const handleContainerReady = useCallback(() => setIsContainerReady(true), []);
 
   const { data: project, isLoading: projectLoading, error } = useQuery({
@@ -47,13 +138,48 @@ export const EditorPage: React.FC = () => {
       return projectService.getProject(id);
     },
     enabled: !!id,
+    refetchInterval: query =>
+      showSubmitModal
+        || isTerminalProjectRequestError(query.state.error)
+        ? false
+        : 30_000,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: query =>
+      !showSubmitModal
+        && !isTerminalProjectRequestError(query.state.error),
+    retry: (failureCount, queryError) => {
+      if (isTerminalProjectRequestError(queryError)) {
+        return false;
+      }
+      return failureCount < 1;
+    },
   });
+  const projectCompleted = project?.status === 'COMPLETED';
 
-  const { data: tree, isLoading: treeLoading } = useQuery({
+  const {
+    data: treePages,
+    fetchNextPage: fetchNextTreePage,
+    hasNextPage: hasNextTreePage,
+    isFetchingNextPage: treeNextPageLoading,
+    isLoading: treeLoading,
+  } = useInfiniteQuery({
     queryKey: ['projectTree', id],
-    queryFn: () => projectService.getFileTree(id!),
+    queryFn: ({ pageParam }) => projectService.getFileTree(id!, {
+      page: pageParam,
+      size: 100,
+    }),
+    initialPageParam: 0,
+    getNextPageParam: lastPage => (
+      lastPage.last ? undefined : lastPage.page + 1
+    ),
     enabled: !!id && isContainerReady,
   });
+  const tree = useMemo(
+    () => [...new Set(
+      treePages?.pages.flatMap(page => page.items) ?? [],
+    )],
+    [treePages],
+  );
 
   const saveMutation = useMutation({
     mutationFn: ({ path, content }: { path: string; content: string }) => {
@@ -93,19 +219,96 @@ export const EditorPage: React.FC = () => {
   }, [isContainerReady, start]);
 
   // ── Screen Capture (for interview/recruiter sessions) ─────────────────────
-  const { user } = useAuthStore();
   const userEmail = user?.role === 'CANDIDATE' ? user.email : null;
   // project.projectId is the recruiter's project ID — the channel we stream to
-  const recruiterProjectId = project?.projectId || null;
+  const projectId = project?.projectId || null;
 
-  const [incomingChatMessage, setIncomingChatMessage] = useState<string | null>(null);
+  const candidateChatRef = React.useRef<CandidateChatHandle>(null);
+  const handleIncomingChatMessage = useCallback((text: string) => {
+    candidateChatRef.current?.receiveMessage(text);
+  }, []);
 
-  const { isCapturing, startCapture, sendChatMessage } = useScreenCapture({
-    recruiterProjectId,
+  const {
+    isCapturing,
+    isCaptureRequestPending,
+    startCapture,
+    stopCapture,
+    sendChatMessage,
+  } = useScreenCapture({
+    projectSessionId: id ?? null,
+    projectId,
     userEmail,
-    enabled: isContainerReady && !!recruiterProjectId, // only activate for interview sessions
-    onChatMessage: (text) => setIncomingChatMessage(text),
+    enabled: !deadlineExpired
+      && isContainerReady
+      && !!projectId,
+    onChatMessage: handleIncomingChatMessage,
   });
+  const screenShareStartedKey = id ? `mutex:screen-share-started:${id}` : null;
+  const hasSharedScreenBefore = Boolean(
+    screenShareStartedKey
+      && (localStorage.getItem(screenShareStartedKey) === 'true'
+        || sessionStorage.getItem(screenShareStartedKey) === 'true'),
+  );
+
+  const handleStartScreenShare = useCallback(async () => {
+    const started = await startCapture();
+    if (!started) return;
+
+    if (screenShareStartedKey) {
+      localStorage.setItem(screenShareStartedKey, 'true');
+    }
+  }, [screenShareStartedKey, startCapture]);
+
+  const handleFinishTest = useCallback(async () => {
+    try {
+      await stopCapture();
+      if (id) {
+        await projectService.finishProject(id);
+      }
+      const completionBranding = {
+        companyName: candidateCompanyName,
+        companyLogoKey: candidateCompanyLogoKey,
+        themeColor: candidateThemeColor,
+      };
+      saveCandidateCompletionBranding(completionBranding);
+      logout();
+      navigate('/interview/completed', {
+        replace: true,
+        state: completionBranding,
+      });
+    } catch (finishError) {
+      toast.error('The test could not be finished. Please retry.');
+      throw finishError;
+    }
+  }, [
+    candidateCompanyLogoKey,
+    candidateCompanyName,
+    candidateThemeColor,
+    id,
+    logout,
+    navigate,
+    stopCapture,
+  ]);
+
+  const timeoutFinalizationRef = React.useRef<Promise<void> | null>(null);
+  const handleDeadlineExpired = useCallback(() => {
+    setIsContainerReady(false);
+    setDeadlineExpired(true);
+    setTimeoutFinalization('finalizing');
+    pause();
+
+    if (!id || timeoutFinalizationRef.current) return;
+    timeoutFinalizationRef.current = (async () => {
+      try {
+        await stopCapture();
+        await projectService.completeTimedOutProject(id);
+        setTimeoutFinalization('completed');
+      } catch (timeoutError) {
+        console.error('Failed to finalize timed-out interview', timeoutError);
+        setTimeoutFinalization('failed');
+      }
+    })();
+  }, [id, pause, stopCapture]);
 
   const handleFileClick = useCallback(async (path: string) => {
     try {
@@ -139,41 +342,99 @@ export const EditorPage: React.FC = () => {
   }, []);
 
   const [readmeContent, setReadmeContent] = useState('');
+  const initializedTreeSessionRef = React.useRef<string | null>(null);
+  const loadedReadmeRef = React.useRef<string | null>(null);
 
   useEffect(() => {
-    if (tree) {
-      useEditorStore.getState().setFileTree(tree);
-      // Auto-open first file
+    useEditorStore.getState().setFileTree(tree);
+
+    if (tree.length > 0 && initializedTreeSessionRef.current !== id) {
+      initializedTreeSessionRef.current = id ?? null;
       const firstFile = tree.find(f => !f.endsWith('/'));
       if (firstFile) {
         handleFileClick(firstFile);
       }
+    }
 
-      // Fetch README if exists
-      const readmePath = tree.find(f => f.toLowerCase() === 'readme.md');
-      if (readmePath) {
-        projectService.getFileContent(id!, readmePath).then(setReadmeContent).catch(() => {});
-      }
+    const readmePath = tree.find(f => f.toLowerCase() === 'readme.md');
+    const readmeKey = id && readmePath ? `${id}:${readmePath}` : null;
+    if (readmePath && readmeKey && loadedReadmeRef.current !== readmeKey) {
+      loadedReadmeRef.current = readmeKey;
+      projectService.getFileContent(id!, readmePath)
+        .then(setReadmeContent)
+        .catch(() => {});
     }
   }, [handleFileClick, id, tree]);
 
   if (projectLoading) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', background: '#f3f3f3', gap: 12 }}>
+      <div
+        className="candidate-project-state candidate-project-state--loading"
+        style={candidateThemeStyle}
+      >
         <Spinner size="lg" />
         <p style={{ color: '#6f6f6f', fontSize: 14 }}>Loading project...</p>
       </div>
     );
   }
 
-  if (error && !project) {
-    const isTimeout = axios.isAxiosError(error) && error.response?.status === 403;
-    const msg = axios.isAxiosError<{ message?: string }>(error)
-      ? error.response?.data?.message || 'Failed to load project'
-      : 'Failed to load project';
+  const projectErrorStatus = axios.isAxiosError(error)
+    ? error.response?.status
+    : undefined;
+  const projectErrorCode = axios.isAxiosError<{ code?: string }>(error)
+    ? error.response?.data?.code
+    : undefined;
+  const projectSetupUnavailable =
+    projectErrorCode === 'CANDIDATE_PROJECT_NOT_READY';
+  const serverExpired =
+    projectErrorCode === 'CANDIDATE_SESSION_EXPIRED';
+  const serverSubmitted =
+    projectErrorCode === 'CANDIDATE_SESSION_SUBMITTED';
+  const serverCompleted =
+    projectErrorCode === 'CANDIDATE_SESSION_COMPLETED';
+  const projectExpired = project?.status === 'EXPIRED';
+  const projectSubmitted = project?.status === 'SUBMITTED'
+    || projectCompleted;
+  const projectHasEnded = projectExpired || projectCompleted;
+  const projectAccessDenied = projectErrorStatus === 403;
+  const projectUnavailable = projectErrorStatus === 404;
+
+  if (
+    !showSubmitModal
+    && (
+      deadlineExpired
+      || serverExpired
+      || serverSubmitted
+      || serverCompleted
+      || projectHasEnded
+      || projectAccessDenied
+      || projectUnavailable
+      || projectSetupUnavailable
+      || (error && !project)
+    )
+  ) {
+    const isTimeout = deadlineExpired || serverExpired || projectExpired;
+    const msg = deadlineExpired
+      ? timeoutFinalization === 'finalizing'
+        ? 'Saving your final recording and ending the interview...'
+        : timeoutFinalization === 'completed'
+          ? 'Your interview was ended and submitted automatically.'
+          : timeoutFinalization === 'failed'
+            ? 'The interview ended, but automatic submission could not be confirmed.'
+            : 'The allotted interview time has ended.'
+      : axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message || 'Failed to load project'
+        : projectHasEnded
+          ? projectSubmitted
+            ? 'This interview has already been submitted.'
+            : 'This interview session is no longer active.'
+          : 'Failed to load project';
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', gap: 16, backgroundColor: '#f9fafb' }}>
+      <div
+        className="candidate-project-state candidate-project-state--error"
+        style={candidateThemeStyle}
+      >
         {isTimeout ? (
           <>
             <div style={{ width: 64, height: 64, background: '#fee2e2', color: '#ef4444', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
@@ -182,9 +443,44 @@ export const EditorPage: React.FC = () => {
             <h2 style={{ color: '#111827', fontSize: '24px', fontWeight: 600 }}>Time's Up!</h2>
             <p style={{ color: '#4b5563', fontSize: '15px' }}>{msg}</p>
           </>
+        ) : projectSubmitted || serverSubmitted || serverCompleted ? (
+          <>
+            <div style={{ width: 64, height: 64, background: '#dcfce7', color: '#16a34a', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+              <Send size={30} />
+            </div>
+            <h2 style={{ color: '#111827', fontSize: '24px', fontWeight: 600 }}>
+              Interview submitted
+            </h2>
+            <p style={{ color: '#4b5563', fontSize: '15px' }}>{msg}</p>
+          </>
+        ) : projectSetupUnavailable ? (
+          <div
+            role="alert"
+            style={{
+              width: 'min(440px, calc(100vw - 32px))',
+              border: '1px solid var(--workspace-primary-outline)',
+              borderRadius: 12,
+              background: 'var(--workspace-primary-container)',
+              padding: 24,
+              textAlign: 'center',
+            }}
+          >
+            <AlertTriangle
+              size={34}
+              style={{ color: 'var(--workspace-primary)', margin: '0 auto 12px' }}
+            />
+            <h2 style={{ color: 'var(--workspace-primary-hover)', fontSize: 22, fontWeight: 600, marginBottom: 8 }}>
+              Interview setup unavailable
+            </h2>
+            <p style={{ color: 'var(--workspace-primary-hover)', fontSize: 15, lineHeight: 1.5 }}>
+              {msg}
+            </p>
+          </div>
         ) : (
           <>
-            <h2 style={{ color: '#333' }}>Failed to load project</h2>
+            <h2 style={{ color: '#333' }}>
+              {projectAccessDenied ? 'Candidate access unavailable' : 'Failed to load project'}
+            </h2>
             <p style={{ color: '#666' }}>{msg}</p>
             <Button onClick={() => navigate('/')}>Return Home</Button>
           </>
@@ -194,41 +490,44 @@ export const EditorPage: React.FC = () => {
   }
 
   return (
-    <div className="vscode-layout">
-      {isContainerReady && recruiterProjectId && !isCapturing && (
-        <div style={{
-          position: 'absolute', top: 0, left: 0, right: 0, bottom: 0,
-          background: 'rgba(13, 13, 13, 0.95)', zIndex: 99999, display: 'flex',
-          flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#fff',
-          backdropFilter: 'blur(10px)'
-        }}>
-          <MonitorPlay size={64} color="#3b82f6" style={{ marginBottom: 24 }} />
-          <h2 style={{ fontSize: 28, fontWeight: 600, marginBottom: 16 }}>Screen Share Required</h2>
-          <p style={{ marginBottom: 32, color: '#9ca3af', maxWidth: 400, textAlign: 'center', lineHeight: 1.6 }}>
-            You must share your <strong style={{ color: '#fff' }}>Entire Screen</strong> to proceed with this interview assessment.
-            Tabs or windows are not allowed.
-          </p>
-          <Button onClick={startCapture} size="lg" style={{ padding: '0 32px', height: 48, fontSize: 16 }}>
-            Share Screen
-          </Button>
-        </div>
-      )}
-
+    <div className="vscode-layout" style={candidateThemeStyle}>
       {/* ── Top Bar ─────────────────────────────────────────────── */}
       <div className="vscode-topbar">
         <div className="vscode-topbar-left">
-          <button className="vscode-brand" onClick={() => navigate('/')} title="Return to Mutex">
-            <BrandLogo className="vscode-brand-logo" />
-            <span className="vscode-brand-text">mutex</span>
+          <button
+            className="vscode-brand"
+            onClick={() => navigate('/')}
+            title={`Return to ${candidateCompanyName}`}
+          >
+            {visibleCandidateLogoUrl ? (
+              <img
+                src={visibleCandidateLogoUrl}
+                alt=""
+                aria-hidden="true"
+                className="vscode-brand-logo"
+                onError={() => setFailedCandidateLogoUrl(
+                  candidateLogoUrl || null,
+                )}
+              />
+            ) : (
+              <BrandLogo className="vscode-brand-logo" />
+            )}
+            <span className="vscode-brand-text">
+              {candidateCompanyName}
+            </span>
           </button>
           <span className="vscode-topbar-sep">/</span>
           <span className="vscode-project-crumb">{project?.name ?? '...'}</span>
         </div>
         <div className="vscode-topbar-center">
-          <Timer initialRemainingSeconds={project?.remainingSeconds} />
+          <Timer
+            key={project?.expiresAt}
+            initialRemainingSeconds={project?.remainingSeconds}
+            onExpire={handleDeadlineExpired}
+            onRemainingChange={setRemainingSeconds}
+          />
         </div>
         <div className="vscode-topbar-right">
-          {/* Submit is ALWAYS visible and prominent */}
           <button
             className="vscode-submit-btn"
             onClick={() => setShowSubmitModal(true)}
@@ -236,6 +535,14 @@ export const EditorPage: React.FC = () => {
           >
             <Send size={13} style={{ marginRight: 5 }} />
             Submit
+          </button>
+          <button
+            className="vscode-finish-btn"
+            onClick={() => setShowFinishModal(true)}
+            id="editor-finish-button"
+          >
+            <LogOut size={13} style={{ marginRight: 5 }} />
+            Finish Test
           </button>
         </div>
       </div>
@@ -247,8 +554,10 @@ export const EditorPage: React.FC = () => {
         <div className="vscode-activity-bar">
           {/* Explorer toggle */}
           <button
+            type="button"
             className={`vscode-activity-icon${showSidebar ? ' vscode-activity-icon--active' : ''}`}
             title={showSidebar ? 'Hide Explorer (Ctrl+B)' : 'Show Explorer (Ctrl+B)'}
+            aria-label={showSidebar ? 'Hide file explorer' : 'Show file explorer'}
             onClick={() => setShowSidebar(v => !v)}
           >
             <Files size={22} />
@@ -256,8 +565,10 @@ export const EditorPage: React.FC = () => {
 
           {/* Terminal toggle */}
           <button
+            type="button"
             className={`vscode-activity-icon${showBottomPanel ? ' vscode-activity-icon--active' : ''}`}
             title={showBottomPanel ? 'Hide Terminal (Ctrl+`)' : 'Show Terminal (Ctrl+`)'}
+            aria-label={showBottomPanel ? 'Hide terminal panel' : 'Show terminal panel'}
             onClick={() => setShowBottomPanel(v => !v)}
           >
             <TerminalSquare size={22} />
@@ -266,8 +577,10 @@ export const EditorPage: React.FC = () => {
           {/* Chat toggle */}
           {project?.llmOptions && project.llmOptions.length > 0 && (
             <button
+              type="button"
               className={`vscode-activity-icon${showChatPanel ? ' vscode-activity-icon--active' : ''}`}
               title={showChatPanel ? 'Hide AI Chat (Ctrl+Shift+A)' : 'Show AI Chat (Ctrl+Shift+A)'}
+              aria-label={showChatPanel ? 'Hide AI assistant' : 'Show AI assistant'}
               onClick={() => setShowChatPanel(v => !v)}
             >
               <Bot size={22} />
@@ -296,7 +609,14 @@ export const EditorPage: React.FC = () => {
                   <div style={{ marginTop: 10, fontSize: 12 }}>Loading files...</div>
                 </div>
               ) : (
-                <FileExplorer onFileClick={handleFileClick} />
+                <FileExplorer
+                  onFileClick={handleFileClick}
+                  hasMore={Boolean(hasNextTreePage)}
+                  loadingMore={treeNextPageLoading}
+                  onLoadMore={() => {
+                    void fetchNextTreePage();
+                  }}
+                />
               )}
             </div>
           </div>
@@ -342,17 +662,15 @@ export const EditorPage: React.FC = () => {
                   <Terminal
                     projectId={id || ''}
                     onReady={handleContainerReady}
-                    onPreviewOpen={(port) => {
-                      setPreviewPort(port);
-                      setBottomTab('preview');
-                    }}
+                    onPreviewOpen={handlePreviewOpen}
+                    onExpired={handleDeadlineExpired}
                   />
                 )}
                 {bottomTab === 'preview' && (
                   <div style={{ width: '100%', height: '100%', background: '#fff' }}>
                     {previewPort ? (
                       <iframe
-                        src={`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/preview/${id}/${previewPort}/`}
+                        src={`${API_BASE_URL}/api/preview/${id}/${previewPort}/`}
                         style={{ width: '100%', height: '100%', border: 'none' }}
                         title="Web Preview"
                       />
@@ -381,57 +699,88 @@ export const EditorPage: React.FC = () => {
         </div>
 
         {/* Right: AI Chat — conditionally rendered */}
-        {showChatPanel && project?.llmOptions && project.llmOptions.length > 0 && (
-          <div className="vscode-right-panel">
-            {/* Chat panel close button in header (handled inside AiChat) */}
+        {project?.llmOptions
+          && project.llmOptions.length > 0 && (
+          <div className="vscode-right-panel" hidden={!showChatPanel}>
             <AiChat projectId={id || ''} llmOptions={project.llmOptions} onClose={() => setShowChatPanel(false)} />
           </div>
         )}
       </div>
 
-      <SubmitModal
-        isOpen={showSubmitModal}
-        onClose={() => setShowSubmitModal(false)}
-        projectId={id || ''}
-      />
+      {showSubmitModal && (
+        <SubmitModal
+          onClose={handleCloseSubmit}
+          projectId={id || ''}
+        />
+      )}
 
-      {isContainerReady && recruiterProjectId && !isCapturing && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 9999,
-          background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(4px)',
-          display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-          color: '#f9fafb'
-        }}>
-          <div style={{
-            background: '#1f2937', padding: '32px 48px', borderRadius: 12,
-            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.5)', textAlign: 'center', maxWidth: 400,
-            border: '1px solid #374151'
-          }}>
-            <h2 style={{ fontSize: 20, fontWeight: 600, marginBottom: 12, color: '#ef4444' }}>Screen Share Required</h2>
-            <p style={{ fontSize: 14, color: '#9ca3af', marginBottom: 24, lineHeight: 1.5 }}>
-              This is a proctored assessment. You must share your entire screen to proceed. The IDE will remain locked until screen sharing is active.
+      {showFinishModal && (
+        <FinishTestModal
+          remainingSeconds={remainingSeconds}
+          onClose={() => setShowFinishModal(false)}
+          onConfirm={handleFinishTest}
+        />
+      )}
+
+      {isContainerReady
+        && projectId
+        && !showSubmitModal
+        && !showFinishModal
+        && !isCapturing && (
+        <div
+          className="screen-share-gate"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="screen-share-gate-title"
+          aria-describedby="screen-share-gate-description"
+        >
+          <div className="screen-share-gate__card">
+            <MonitorPlay className="screen-share-gate__icon" size={52} aria-hidden="true" />
+            <h2 id="screen-share-gate-title">
+              {hasSharedScreenBefore
+                ? 'Resume screen sharing'
+                : 'Share your screen to start'}
+            </h2>
+            <p id="screen-share-gate-description">
+              {hasSharedScreenBefore
+                ? 'The browser ended screen capture after a refresh or stopped share. Share your entire screen again to reconnect the live monitor and continue.'
+                : 'This is a proctored assessment. Share your entire screen to open the workspace; tabs and individual windows are not allowed.'}
             </p>
-            <button
-              onClick={startCapture}
-              style={{
-                background: '#3b82f6', color: '#fff', border: 'none', padding: '10px 24px',
-                borderRadius: 6, fontSize: 14, fontWeight: 600, cursor: 'pointer',
-                transition: 'background 0.2s'
-              }}
+            <Button
+              onClick={() => void handleStartScreenShare()}
+              disabled={isCaptureRequestPending}
+              size="lg"
+              className="screen-share-gate__button"
             >
-              Resume Screen Share
-            </button>
+              {isCaptureRequestPending
+                ? 'Waiting for screen selection…'
+                : hasSharedScreenBefore
+                  ? 'Resume entire screen'
+                  : 'Share entire screen'}
+            </Button>
           </div>
         </div>
       )}
-      {isContainerReady && recruiterProjectId && userEmail && (
+      {isContainerReady
+        && projectId
+        && userEmail
+        && (
         <CandidateChat
-          projectId={recruiterProjectId}
+          ref={candidateChatRef}
+          projectId={projectId}
           candidateEmail={userEmail}
           onSendMessage={sendChatMessage}
-          incomingMessage={incomingChatMessage}
         />
       )}
     </div>
   );
 };
+
+function isTerminalProjectRequestError(error: unknown) {
+  if (!axios.isAxiosError<{ code?: string }>(error)) return false;
+  return error.response?.data?.code === 'CANDIDATE_PROJECT_NOT_READY'
+    || Boolean(
+      error.response?.status
+      && [403, 404, 409, 410].includes(error.response.status),
+    );
+}

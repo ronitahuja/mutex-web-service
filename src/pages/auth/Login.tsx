@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
@@ -6,6 +6,12 @@ import { useAuthStore } from '../../store/authStore';
 import { authService } from '../../services/authService';
 import type { User } from '../../types';
 import toast from 'react-hot-toast';
+import {
+  publicService,
+  type PublicTenantContext,
+} from '../../services/publicService';
+import { getTenantLogoUrl } from '../../services/tenantAdminService';
+import { getTenantThemeStyle } from '../../utils/tenantTheme';
 
 interface PasswordCredentialInit { id: string; password: string; name?: string; }
 declare class PasswordCredential extends Credential { constructor(data: PasswordCredentialInit); }
@@ -20,6 +26,23 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [tenantContext, setTenantContext] =
+    useState<PublicTenantContext | null>(null);
+  const [tenantContextError, setTenantContextError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    publicService.getTenantContext()
+      .then(context => {
+        if (active) setTenantContext(context);
+      })
+      .catch(() => {
+        if (active) setTenantContextError(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -37,19 +60,25 @@ export const Login: React.FC = () => {
       const user: User = isTenantAdmin
         ? {
             id: data.userId,
+            tenantId: data.tenantId || '',
             name: data.name,
             email: data.email,
             role: 'TENANT_ADMIN',
             emailVerified: data.emailVerified,
+            phoneVerified: data.phoneVerified ?? false,
           }
         : {
             id: data.userId,
+            tenantId: data.tenantId || '',
             name: data.name,
             companyEmail: data.email,
-            companyName: '',
+            companyName: data.companyName || '',
+            companyLogoKey: data.companyLogoKey,
+            themeColor: data.themeColor,
             companyWebsite: '',
             role: 'RECRUITER',
             emailVerified: data.emailVerified,
+            phoneVerified: data.phoneVerified ?? false,
           };
       setAuth(user, data.token);
 
@@ -68,12 +97,26 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="login-page">
+    <div
+      className="login-page"
+      style={getTenantThemeStyle(tenantContext?.themeColor)}
+    >
       <div className="login-left">
         <div className="login-left-inner">
           <Link to="/" className="login-brand">
-            <div className="login-brand-icon"><BrandLogo /></div>
-            <span className="login-brand-text">mutex</span>
+            <div className="login-brand-icon">
+              {getTenantLogoUrl(tenantContext?.companyLogoKey)
+                ? (
+                    <img
+                      src={getTenantLogoUrl(tenantContext?.companyLogoKey)}
+                      alt=""
+                    />
+                  )
+                : <BrandLogo />}
+            </div>
+            <span className="login-brand-text">
+              {tenantContext?.companyName || 'Organization'}
+            </span>
           </Link>
           <div className="login-left-headline">
             <h2 className="login-left-title">
@@ -97,10 +140,36 @@ export const Login: React.FC = () => {
 
       <div className="login-right">
         <div className="login-form-wrap">
+          <Link
+            to="/"
+            className="login-mobile-brand"
+            aria-label={`${tenantContext?.companyName || 'Organization'} home`}
+          >
+            <span className="login-mobile-brand-icon">
+              {getTenantLogoUrl(tenantContext?.companyLogoKey)
+                ? (
+                    <img
+                      src={getTenantLogoUrl(tenantContext?.companyLogoKey)}
+                      alt=""
+                    />
+                  )
+                : <BrandLogo />}
+            </span>
+            <span>{tenantContext?.companyName || 'Organization'}</span>
+          </Link>
+
           <h1 className="login-title">Welcome back</h1>
           <p className="login-subtitle">
-            Sign in to your {isTenantAdmin ? 'tenant admin' : 'recruiter'} account
+            Sign in to {tenantContext?.companyName || 'your organization'} as a{' '}
+            {isTenantAdmin ? 'tenant administrator' : 'recruiter'}
           </p>
+
+          {tenantContextError && (
+            <div className="login-tenant-error" role="alert">
+              This organization could not be resolved. Check the subdomain or
+              contact your platform administrator.
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate className="login-form">
             <div className="lf-field">
@@ -137,7 +206,6 @@ export const Login: React.FC = () => {
                   type="button"
                   className="lf-eye"
                   onClick={() => setShowPassword(value => !value)}
-                  tabIndex={-1}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -145,7 +213,12 @@ export const Login: React.FC = () => {
               </div>
             </div>
 
-            <button type="submit" className="lf-submit" disabled={loading} id="login-submit-button">
+            <button
+              type="submit"
+              className="lf-submit"
+              disabled={loading || tenantContextError || !tenantContext}
+              id="login-submit-button"
+            >
               {loading
                 ? <span className="lf-spinner" />
                 : `Sign In as ${isTenantAdmin ? 'Tenant Admin' : 'Recruiter'}`}
@@ -153,7 +226,7 @@ export const Login: React.FC = () => {
           </form>
 
           <p className="login-switch">
-            Need an account? <span className="login-switch-link">Contact your administrator</span>
+            Need an account? <a className="login-switch-link" href="/#contact">Contact us</a>
           </p>
         </div>
       </div>

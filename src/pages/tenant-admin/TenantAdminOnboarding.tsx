@@ -4,11 +4,21 @@ import { tenantAdminService } from '../../services/tenantAdminService';
 import { Eye, EyeOff } from 'lucide-react';
 import { BrandLogo } from '../../components/BrandLogo';
 import toast from 'react-hot-toast';
+import { getApiErrorMessage } from '../../utils/apiError';
 
-export default function TenantAdminOnboarding() {
+type OnboardingAccountType = 'tenant-admin' | 'recruiter';
+
+export default function TenantAdminOnboarding({
+  accountType = 'tenant-admin',
+}: {
+  accountType?: OnboardingAccountType;
+}) {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
   const navigate = useNavigate();
+  const isRecruiter = accountType === 'recruiter';
+  const accountLabel = isRecruiter ? 'Recruiter' : 'Tenant Admin';
+  const loginRole = isRecruiter ? 'recruiter' : 'tenant-admin';
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -60,9 +70,9 @@ export default function TenantAdminOnboarding() {
     try {
       await tenantAdminService.onboard({ token, password });
       toast.success('Password set successfully! You can now log in.');
-      navigate('/login?role=tenant-admin');
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to complete onboarding');
+      navigate(`/login?role=${loginRole}`);
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Failed to complete onboarding'));
     } finally {
       setLoading(false);
     }
@@ -80,15 +90,16 @@ export default function TenantAdminOnboarding() {
           <div className="login-left-headline">
             <h2 className="login-left-title">{'Welcome to\nmutex'}</h2>
             <p className="login-left-sub">
-              You've been invited as a Tenant Admin. Set your password below to activate your account and start managing your team.
+              You've been invited as a {accountLabel}. Set your password
+              below to activate your account and access your workspace.
             </p>
           </div>
           <div className="login-left-stats">
-            <div className="login-stat"><span className="login-stat-num">Manage</span><span className="login-stat-label">Recruiters</span></div>
+            <div className="login-stat"><span className="login-stat-num">{isRecruiter ? 'Create' : 'Manage'}</span><span className="login-stat-label">{isRecruiter ? 'Challenges' : 'Recruiters'}</span></div>
             <div className="login-stat-divider" />
-            <div className="login-stat"><span className="login-stat-num">Create</span><span className="login-stat-label">Assessments</span></div>
+            <div className="login-stat"><span className="login-stat-num">{isRecruiter ? 'Invite' : 'Brand'}</span><span className="login-stat-label">{isRecruiter ? 'Candidates' : 'Workspace'}</span></div>
             <div className="login-stat-divider" />
-            <div className="login-stat"><span className="login-stat-num">Track</span><span className="login-stat-label">Candidates</span></div>
+            <div className="login-stat"><span className="login-stat-num">Track</span><span className="login-stat-label">{isRecruiter ? 'Interviews' : 'Accounts'}</span></div>
           </div>
         </div>
       </div>
@@ -97,7 +108,7 @@ export default function TenantAdminOnboarding() {
       <div className="login-right">
         <div className="login-form-wrap">
           <h1 className="login-title">Set Your Password</h1>
-          <p className="login-subtitle">Create a secure password to activate your Tenant Admin account.</p>
+          <p className="login-subtitle">Create a secure password to activate your {accountLabel} account.</p>
 
           <form onSubmit={handleSubmit} noValidate className="login-form">
             {/* New Password */}
@@ -117,7 +128,7 @@ export default function TenantAdminOnboarding() {
                   type="button"
                   className="lf-eye"
                   onClick={() => setShowPassword(v => !v)}
-                  tabIndex={-1}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                 >
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -141,7 +152,7 @@ export default function TenantAdminOnboarding() {
                   type="button"
                   className="lf-eye"
                   onClick={() => setShowConfirm(v => !v)}
-                  tabIndex={-1}
+                  aria-label={showConfirm ? 'Hide confirmation password' : 'Show confirmation password'}
                 >
                   {showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>

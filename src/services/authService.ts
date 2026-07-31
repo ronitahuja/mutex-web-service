@@ -1,5 +1,10 @@
 import api from './api';
-import type { LoginResponse, User } from '../types';
+import type {
+  CandidateInvitationAvailability,
+  CandidateLoginResponse,
+  LoginResponse,
+  User,
+} from '../types';
 
 // All login/verify endpoints return LoginResponse wrapped in ApiResponse:
 // { success: true, message: "...", data: LoginResponse }
@@ -22,14 +27,37 @@ export const authService = {
     return unwrap<LoginResponse>(response.data);
   },
 
-  sendCandidateOtp: async (email: string, projectId: string): Promise<{ message: string }> => {
-    const response = await api.post('/api/auth/send-candidate-otp', null, { params: { email, projectId } });
+  checkCandidateInvitation: async (
+    invitationToken: string,
+  ): Promise<CandidateInvitationAvailability> => {
+    const response = await api.get(
+      `/api/auth/candidate-invitations/${encodeURIComponent(invitationToken)}`,
+    );
+    return unwrap<CandidateInvitationAvailability>(response.data);
+  },
+
+  sendCandidateOtp: async (invitationToken: string): Promise<{ message: string }> => {
+    const response = await api.post(
+      `/api/auth/candidate-invitations/${encodeURIComponent(invitationToken)}/otp`,
+    );
     return response.data;
   },
 
-  loginCandidate: async (email: string, otp: string, projectId: string): Promise<LoginResponse> => {
-    const response = await api.post('/api/auth/login/candidate', null, { params: { email, otp, projectId } });
-    return unwrap<LoginResponse>(response.data);
+  loginCandidate: async (
+    invitationToken: string,
+    otp: string,
+  ): Promise<CandidateLoginResponse> => {
+    const response = await api.post(
+      `/api/auth/candidate-invitations/${encodeURIComponent(invitationToken)}/verify`,
+      null,
+      { params: { otp } },
+    );
+    return unwrap<CandidateLoginResponse>(response.data);
+  },
+
+  getProfile: async (): Promise<User> => {
+    const response = await api.get('/api/auth/me');
+    return unwrap<User>(response.data);
   },
 
   updateProfile: async (name: string): Promise<User> => {

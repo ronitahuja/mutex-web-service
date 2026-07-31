@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(scriptDirectory, '..');
 const sourceLogo = join(repositoryRoot, 'src', 'assets', 'logo.png');
+const sourceAssetsDirectory = join(repositoryRoot, 'src', 'assets');
 const publicDirectory = join(repositoryRoot, 'public');
 const outputIcon = join(publicDirectory, 'favicon.ico');
 const iconSizes = [16, 32, 48, 64, 128, 256];
@@ -68,10 +69,12 @@ try {
   const images = iconSizes.map((size) => ({ size, data: generatedPngs.get(size) }));
 
   mkdirSync(publicDirectory, { recursive: true });
+  mkdirSync(sourceAssetsDirectory, { recursive: true });
   writeFileSync(outputIcon, createIco(images));
 
   writeFileSync(join(publicDirectory, 'mutex-favicon-16x16.png'), generatedPngs.get(16));
   writeFileSync(join(publicDirectory, 'mutex-favicon-32x32.png'), generatedPngs.get(32));
+  writeFileSync(join(sourceAssetsDirectory, 'mutex-favicon-32x32.png'), generatedPngs.get(32));
   writeFileSync(join(publicDirectory, 'apple-touch-icon.png'), generatedPngs.get(180));
   writeFileSync(join(publicDirectory, 'icon-192x192.png'), generatedPngs.get(192));
   writeFileSync(join(publicDirectory, 'icon-512x512.png'), generatedPngs.get(512));

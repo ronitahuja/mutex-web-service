@@ -1,4 +1,10 @@
 import api from './api';
+import type {
+  ApiResponse,
+  PageRequest,
+  PageResponse,
+} from '../types';
+import { pageParams } from '../utils/pagination';
 
 export interface InterviewChat {
   id?: string;
@@ -10,8 +16,22 @@ export interface InterviewChat {
 }
 
 export const interviewChatService = {
-  getChatHistory: async (projectId: string, candidateEmail: string): Promise<InterviewChat[]> => {
-    const response = await api.get(`/api/interview/chat/${projectId}/${encodeURIComponent(candidateEmail)}`);
+  getChatHistory: async (
+    projectId: string,
+    candidateEmail: string,
+    request: PageRequest,
+  ): Promise<PageResponse<InterviewChat>> => {
+    const response = await api.get<ApiResponse<PageResponse<InterviewChat>>>(
+      `/api/interview/chat/${projectId}/${encodeURIComponent(candidateEmail)}`,
+      { params: pageParams(request) },
+    );
+    return response.data.data;
+  },
+
+  getRecruiterNotifications: async (after: string): Promise<InterviewChat[]> => {
+    const response = await api.get('/api/interview/chat/recruiter/notifications', {
+      params: { after },
+    });
     return response.data;
   },
 

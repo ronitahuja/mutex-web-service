@@ -5,8 +5,78 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --md-primary: #ea580c;
+    --md-on-primary: #ffffff;
+    --md-primary-container: #fff7ed;
+    --md-on-primary-container: #9a3412;
+    --md-secondary: #4b5563;
+    --md-on-secondary: #ffffff;
+    --md-secondary-container: #f3f4f6;
+    --md-surface: #ffffff;
+    --md-surface-container-low: #f9fafb;
+    --md-surface-container: #f3f4f6;
+    --md-surface-container-high: #e5e7eb;
+    --md-on-surface: #111827;
+    --md-on-surface-variant: #6b7280;
+    --md-outline: #d1d5db;
+    --md-outline-variant: #e5e7eb;
+    --md-error: #dc2626;
+    --md-on-error: #ffffff;
+    --md-shape-small: 8px;
+    --md-shape-medium: 12px;
+    --md-shape-large: 16px;
+    --md-shape-extra-large: 28px;
+    --md-shape-full: 9999px;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    min-width: 320px;
+    overflow-x: hidden;
+    text-size-adjust: 100%;
+  }
+
   body {
-    @apply bg-gray-50 text-gray-900;
+    @apply bg-gray-50 text-gray-900 antialiased;
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    overflow-x: clip;
+    font-family: Inter, Roboto, "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--md-primary);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      scroll-behavior: auto !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
-

@@ -1,32 +1,178 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, {
+  useEffect,
+  useState,
+  useCallback,
+  useMemo,
+  useRef,
+} from 'react';
+import axios from 'axios';
 import JSZip from 'jszip';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { recruiterService } from '../../services/recruiterService';
 import { ScreenRecordingModal } from '../../components/ScreenRecordingModal';
-import type { Project } from '../../types';
-import { LlmConfigModal } from '../../components/LlmConfigModal';
+import { ProjectIndexingBlocker } from '../../components/ProjectIndexingBlocker';
+import {
+  DataTable,
+  type DataTableColumn,
+} from '../../components/ui/DataTable';
+import type {
+  PageResponse,
+  Project,
+  ProjectAccess,
+  ProjectSavePayload,
+} from '../../types';
+import {
+  LlmConfigModal,
+  type LLMConfig,
+} from '../../components/LlmConfigModal';
 
 import {
   ArrowLeft, Plus, Trash2, Edit2, X,
   CheckCircle, Globe, Terminal, FileSearch, ChevronDown, Code2, FlaskConical,
-  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Film, PlayCircle, Bot, MessageCircle,
-  BookOpenCheck, Wrench
+  File, Folder, FolderOpen, ChevronRight, Download, UserPlus, Eye, Bot, MessageCircle,
+  Wrench, LoaderCircle, RefreshCw, EyeOff, ShieldCheck,
+  AlertTriangle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import RecruiterChatPanel from './RecruiterChatPanel';
 import { useAuthStore } from '../../store/authStore';
 import {
-  EMPTY_RECRUITER_RESOURCE_LIBRARY,
-  useRecruiterResourcesStore,
-  type RecruiterResource,
-  type RecruiterResourceType,
-} from '../../store/recruiterResourcesStore';
+  capabilityLabel,
+  normalizeLlmCapabilities,
+} from '../../utils/llmCapabilities';
+import { getApiErrorMessage } from '../../utils/apiError';
+import {
+  terminalApprovalService,
+  type CommandApprovalRequest,
+} from '../../services/terminalApprovalService';
+import { RecruiterNotificationBell } from '../../components/RecruiterNotificationBell';
+import { useRecruiterBranding } from '../../hooks/useRecruiterBranding';
+import { getTenantThemeStyle } from '../../utils/tenantTheme';
+import { BrandLogo } from '../../components/BrandLogo';
+import { useServerTable } from '../../hooks/useServerTable';
+import { emptyPage } from '../../utils/pagination';
+import {
+  readReloadDraft,
+  useReloadDraft,
+} from '../../hooks/useReloadDraft';
 
 
 /* ── File Explorer ── */
 interface FileTreeNode {
   name: string; path: string; isDirectory: boolean; children: FileTreeNode[];
 }
+
+const MAX_PROJECT_ARCHIVE_BYTES = 100 * 1024 * 1024;
+const IGNORED_PROJECT_UPLOAD_DIRECTORIES = new Set([
+  '.git',
+  '.idea',
+  '.next',
+  '.nuxt',
+  '.pytest_cache',
+  '.mypy_cache',
+  '.ruff_cache',
+  '.venv',
+  '.vscode',
+  '__macosx',
+  '__pycache__',
+  'build',
+  'coverage',
+  'dist',
+  'env',
+  'node_modules',
+  'target',
+  'venv',
+]);
+
+function isUploadableProjectFile(relativePath: string) {
+  const normalized = relativePath.replaceAll('\\', '/').toLocaleLowerCase();
+  const segments = normalized.split('/').filter(Boolean);
+  const filename = segments.at(-1) || '';
+  const containsIgnoredDirectory = segments
+    .slice(0, -1)
+    .some(segment => IGNORED_PROJECT_UPLOAD_DIRECTORIES.has(segment));
+  const forbiddenSecret = filename === '.env'
+    || (filename.startsWith('.env.') && filename !== '.env.example')
+    || filename.endsWith('.env')
+    || filename.endsWith('.pem')
+    || filename.endsWith('.key')
+    || filename === 'id_rsa'
+    || filename === 'id_ed25519';
+  const generatedFile = filename === '.ds_store'
+    || filename.endsWith('.pyc')
+    || filename.endsWith('.pyo');
+  return !containsIgnoredDirectory && !forbiddenSecret && !generatedFile;
+}
+
+const CANDIDATE_STATUS_LABELS: Record<ProjectAccess['status'], string> = {
+  SENDING: 'Sending',
+  INVITED: 'Invited',
+  JOINED: 'Joined',
+  COMPLETED: 'Completed',
+  EXPIRED: 'Expired',
+  DELIVERY_FAILED: 'Delivery failed',
+  LINK_UPDATE_REQUIRED: 'Link update required',
+  REVOKED: 'Revoked',
+};
+
+function formatCandidateDate(value?: string) {
+  if (!value) return '—';
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? '—' : parsed.toLocaleString();
+}
+
+function formatSubmissionElapsed(value?: number) {
+  if (value === undefined) return '—';
+  const safeSeconds = Math.max(0, value);
+  const days = Math.floor(safeSeconds / 86_400);
+  const hours = Math.floor((safeSeconds % 86_400) / 3_600);
+  const minutes = Math.floor((safeSeconds % 3_600) / 60);
+  const seconds = safeSeconds % 60;
+  const clock = [hours, minutes, seconds]
+    .map(part => part.toString().padStart(2, '0'))
+    .join(':');
+  return days > 0 ? `${days}d ${clock}` : clock;
+}
+
+function isCandidateSessionLive(candidate: ProjectAccess) {
+  return candidate.screenLive || candidate.sessionStatus === 'ACTIVE';
+}
+
+function canViewCandidateSession(candidate: ProjectAccess) {
+  return candidate.status === 'JOINED'
+    || candidate.status === 'COMPLETED'
+    || candidate.status === 'EXPIRED';
+}
+
+function normalizeChallengeTags(values: string[]) {
+  const seen = new Set<string>();
+  return values
+    .map(value => value.trim())
+    .filter(Boolean)
+    .filter(value => {
+      const normalized = value.toLocaleLowerCase();
+      if (seen.has(normalized)) return false;
+      seen.add(normalized);
+      return true;
+    });
+}
+
+function normalizeLlmProviderForModal(provider: string) {
+  const normalized = provider.trim().toLowerCase();
+  if (normalized === 'gemini') return 'google';
+  if (normalized === 'claude') return 'anthropic';
+  if (
+    normalized === 'openai'
+    || normalized === 'openrouter'
+    || normalized === 'anthropic'
+    || normalized === 'google'
+    || normalized === 'custom'
+  ) {
+    return normalized;
+  }
+  return 'custom';
+}
+
 function buildTree(paths: string[]): FileTreeNode {
   const root: FileTreeNode = { name: 'root', path: '', isDirectory: true, children: [] };
   paths.forEach((filePath) => {
@@ -121,19 +267,76 @@ const TreeNode: React.FC<{
   );
 };
 
+type ProjectFileEditorDraft = {
+  path: string;
+  name: string;
+  content: string;
+};
+
+function canPersistProjectFileDraft(path: string) {
+  return !/(^|\/)\.env(?:\.|$)|credential|credentials|secret|secrets/i.test(
+    path,
+  );
+}
 
 const SimpleFileExplorer: React.FC<{
   paths: string[];
   projectId: string;
   onDelete: (deletedPaths: string[]) => void;
-}> = ({ paths, projectId, onDelete }) => {
+  onChanged: () => void;
+  totalFiles?: number;
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
+}> = ({
+  paths,
+  projectId,
+  onDelete,
+  onChanged,
+  totalFiles = paths.length,
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
+}) => {
   const tree = React.useMemo(() => buildTree(paths), [paths]);
   const [rootExpanded, setRootExpanded] = useState(true);
+  const fileEditorDraftKey = `mutex:recruiter-file-editor:${projectId}`;
+  const [initialFileEditorDraft] = useState(
+    () => readReloadDraft<ProjectFileEditorDraft | null>(
+      fileEditorDraftKey,
+      null,
+    ),
+  );
 
   // File viewer state
-  const [openFile, setOpenFile] = useState<{ path: string; name: string; content: string; loading: boolean } | null>(null);
-  const [editedContent, setEditedContent] = useState('');
-  const [editedFiles, setEditedFiles] = useState<Record<string, string>>({});
+  const [openFile, setOpenFile] = useState<{
+    path: string;
+    name: string;
+    content: string;
+    loading: boolean;
+  } | null>(() => initialFileEditorDraft
+    ? { ...initialFileEditorDraft, loading: false }
+    : null);
+  const [editedContent, setEditedContent] = useState(
+    initialFileEditorDraft?.content || '',
+  );
+  const [editedFiles, setEditedFiles] = useState<Record<string, string>>(
+    () => initialFileEditorDraft
+      ? { [initialFileEditorDraft.path]: initialFileEditorDraft.content }
+      : {},
+  );
+  useReloadDraft<ProjectFileEditorDraft | null>(
+    fileEditorDraftKey,
+    openFile
+      && !openFile.loading
+      && canPersistProjectFileDraft(openFile.path)
+      ? {
+        path: openFile.path,
+        name: openFile.name,
+        content: editedContent,
+      }
+      : null,
+  );
 
   const handleOpen = useCallback(async (path: string, name: string) => {
     setOpenFile({ path, name, content: '', loading: true });
@@ -154,9 +357,10 @@ const SimpleFileExplorer: React.FC<{
       await recruiterService.updateProjectFile(projectId, openFile.path, editedContent);
       setEditedFiles(prev => ({ ...prev, [openFile.path]: editedContent }));
       setOpenFile(prev => prev ? { ...prev, content: editedContent } : null);
-      toast.success('File updated and synced to candidates!');
-    } catch (error) {
-      toast.error('Failed to sync file update.');
+      onChanged();
+      toast.success('File updated. Its code index is refreshing; final Save will prepare the runtime.');
+    } catch {
+      toast.error('Failed to update the file.');
     }
   };
 
@@ -186,22 +390,47 @@ const SimpleFileExplorer: React.FC<{
           <button className="admin-vsc-tree-toggle" onClick={() => setRootExpanded(!rootExpanded)}>
             {rootExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
             <span className="admin-vsc-root-label">UPLOADED FOLDER</span>
-            <span className="admin-vsc-badge">{paths.length} files</span>
+            <span className="admin-vsc-badge">
+              {paths.length < totalFiles
+                ? `${paths.length} of ${totalFiles} files`
+                : `${totalFiles} files`}
+            </span>
           </button>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <button className="admin-vsc-del admin-vsc-dl-btn" title="Download all files as zip" onClick={handleDownload}>
+            <button
+              className="admin-vsc-del admin-vsc-dl-btn"
+              title={hasMore
+                ? 'Load all files before downloading the complete archive'
+                : 'Download all files as zip'}
+              disabled={hasMore}
+              onClick={handleDownload}
+            >
               <Download size={12} /> Download
             </button>
             <button
               className="admin-vsc-del admin-vsc-del--danger"
-              title="Delete all uploaded files"
+              title={hasMore
+                ? 'Load all files before deleting the complete archive'
+                : 'Delete all uploaded files'}
+              disabled={hasMore}
               onClick={() => { if (confirm('Delete all uploaded files?')) onDelete(paths); }}
             ><Trash2 size={12} /> Delete All</button>
           </div>
         </div>
         {rootExpanded && <div>{tree.children.map((child) =>
           <TreeNode key={child.path} node={child} depth={1} allPaths={paths} onDelete={onDelete} onOpen={handleOpen} />
-        )}</div>}
+        )}
+          {hasMore && onLoadMore && (
+            <button
+              type="button"
+              className="vsc-explorer-load-more"
+              disabled={loadingMore}
+              onClick={onLoadMore}
+            >
+              {loadingMore ? 'Loading files…' : 'Load more files'}
+            </button>
+          )}
+        </div>}
       </div>
 
       {/* File viewer modal */}
@@ -249,6 +478,17 @@ interface TC {
   queryParams?: {key: string, value: string}[];
   requestParams?: {key: string, value: string}[];
 }
+
+type Param = { key: string; value: string };
+
+const DIRECTORY_INPUT_PROPS: React.InputHTMLAttributes<HTMLInputElement> & {
+  directory: string;
+  webkitdirectory: string;
+} = {
+  directory: '',
+  webkitdirectory: '',
+};
+
 const emptyTC = (): TC => ({
   id: `tc_${Date.now()}`, name: '', type: 'http',
   method: 'GET', endpoint: 'http://localhost:3000/',
@@ -267,7 +507,23 @@ const TYPE_META = {
 };
 
 /* ── tabs ── */
-type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'recordings' | 'resources' | 'ai';
+type Tab = 'info' | 'testcases' | 'files' | 'candidates' | 'results' | 'ai';
+type DraftSaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+function normalizeProjectSettingsTab(tab: unknown): Tab {
+  if (tab === 'resources') return 'ai';
+  if (
+    tab === 'info'
+    || tab === 'testcases'
+    || tab === 'files'
+    || tab === 'candidates'
+    || tab === 'results'
+    || tab === 'ai'
+  ) {
+    return tab;
+  }
+  return 'info';
+}
 
 const emptyTemplate = (): Partial<Project> => ({
   name: '', description: '', readme: '',
@@ -277,284 +533,1104 @@ const emptyTemplate = (): Partial<Project> => ({
   testCases: {},
 });
 
+type ChallengeDraftForm = Partial<Pick<
+  Project,
+  | 'name'
+  | 'description'
+  | 'readme'
+  | 'difficulty'
+  | 'category'
+  | 'languages'
+  | 'dockerFilePath'
+  | 'estimatedMinutes'
+  | 'status'
+>>;
 
-const ParamBuilder = ({ label, params, onChange }: { label: string, params: {key: string, value: string}[], onChange: (p: any[]) => void }) => {
+type RecruiterChallengeDraft = {
+  version: 1;
+  savedAt: string;
+  form: ChallengeDraftForm;
+  tags: string[];
+  tagInput: string;
+  testCases: TC[];
+};
+
+type ChallengeInteractionDraft = {
+  activeTab: Tab;
+  inviteEmail: string;
+  editingTC: TC | null;
+  showDrawer: boolean;
+  isLlmModalOpen: boolean;
+  editingLlmOptionIndex: number | null;
+};
+
+const CHALLENGE_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const UNTITLED_CHALLENGE_NAME = 'Untitled Challenge';
+
+function clearChallengeDraft(storageKey: string | null) {
+  if (!storageKey || typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(storageKey);
+  } catch {
+    // Browser storage can be unavailable in hardened/private contexts.
+  }
+}
+
+function challengeDraftContent(
+  form: Partial<Project>,
+  tags: string[],
+  tagInput: string,
+  testCases: TC[],
+): Omit<RecruiterChallengeDraft, 'version' | 'savedAt'> {
+  return {
+    form: {
+      name: form.name,
+      description: form.description,
+      readme: form.readme,
+      difficulty: form.difficulty,
+      category: form.category,
+      languages: [...(form.languages || [])],
+      dockerFilePath: form.dockerFilePath,
+      estimatedMinutes: form.estimatedMinutes,
+      status: form.status,
+    },
+    tags: [...tags],
+    tagInput,
+    testCases: testCases.map(testCase => ({
+      ...testCase,
+      queryParams: testCase.queryParams?.map(param => ({ ...param })),
+      requestParams: testCase.requestParams?.map(param => ({ ...param })),
+    })),
+  };
+}
+
+function readChallengeDraft(
+  storageKey: string | null,
+): RecruiterChallengeDraft | null {
+  if (!storageKey || typeof window === 'undefined') return null;
+  try {
+    const stored = window.localStorage.getItem(storageKey);
+    if (!stored) return null;
+    const draft = JSON.parse(stored) as RecruiterChallengeDraft;
+    const savedAt = Date.parse(draft.savedAt);
+    if (
+      draft.version !== 1
+      || !draft.form
+      || !Array.isArray(draft.tags)
+      || !Array.isArray(draft.testCases)
+      || !Number.isFinite(savedAt)
+      || Date.now() - savedAt > CHALLENGE_DRAFT_MAX_AGE_MS
+    ) {
+      clearChallengeDraft(storageKey);
+      return null;
+    }
+    return draft;
+  } catch {
+    clearChallengeDraft(storageKey);
+    return null;
+  }
+}
+
+function challengeDraftSignature(
+  content: Omit<RecruiterChallengeDraft, 'version' | 'savedAt'>,
+) {
+  return JSON.stringify(content);
+}
+
+function serverDraftPayload(
+  form: Partial<Project>,
+  tags: string[],
+  testCases: TC[],
+  environmentFile?: string,
+): ProjectSavePayload {
+  return {
+    name: form.name?.trim()
+      ? form.name
+      : UNTITLED_CHALLENGE_NAME,
+    description: form.description || '',
+    readme: form.readme || '',
+    difficulty: form.difficulty || 'MEDIUM',
+    tags: normalizeChallengeTags(tags),
+    languages: [...(form.languages || [])],
+    category: form.category || 'backend',
+    dockerFilePath: form.dockerFilePath || 'Dockerfile',
+    estimatedMinutes: form.estimatedMinutes || 45,
+    testCases: Object.fromEntries(testCases.map(testCase => [
+      testCase.id,
+      testCase,
+    ])),
+    llmOptions: form.llmOptions || [],
+    status: 'DRAFT',
+    ...(environmentFile !== undefined ? { environmentFile } : {}),
+  };
+}
+
+function serverDraftSignature(payload: ProjectSavePayload) {
+  return JSON.stringify(payload);
+}
+
+
+const ParamBuilder = ({
+  label,
+  params,
+  onChange,
+}: {
+  label: string;
+  params: Param[];
+  onChange: (params: Param[]) => void;
+}) => {
   return (
-    <div className="ps-field" style={{ marginBottom: 16 }}>
+    <div className="ps-field ps-param-builder">
       <label className="ps-label">{label}</label>
       {params.map((p, i) => (
-        <div key={i} style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-          <input className="ps-input" placeholder="Key" value={p.key} onChange={e => { const newP = [...params]; newP[i].key = e.target.value; onChange(newP); }} />
-          <input className="ps-input" placeholder="Value" value={p.value} onChange={e => { const newP = [...params]; newP[i].value = e.target.value; onChange(newP); }} />
-          <button className="ps-tc-btn ps-tc-btn--danger" onClick={() => { const newP = params.filter((_, idx) => idx !== i); onChange(newP); }} style={{ height: 38, width: 38, padding: 0, flexShrink: 0 }}><Trash2 size={14}/></button>
+        <div key={i} className="ps-param-row">
+          <input className="ps-input" placeholder="Key" value={p.key} onChange={e => onChange(params.map((param, index) => index === i ? { ...param, key: e.target.value } : param))} />
+          <input className="ps-input" placeholder="Value" value={p.value} onChange={e => onChange(params.map((param, index) => index === i ? { ...param, value: e.target.value } : param))} />
+          <button
+            type="button"
+            className="ps-tc-btn ps-tc-btn--danger ps-param-remove"
+            onClick={() => {
+              const newP = params.filter((_, idx) => idx !== i);
+              onChange(newP);
+            }}
+            aria-label={`Remove ${label.toLowerCase()} row ${i + 1}`}
+          >
+            <Trash2 size={14}/>
+          </button>
         </div>
       ))}
-      <button className="ps-add-btn" onClick={() => onChange([...params, { key: '', value: '' }])} style={{ width: 'fit-content' }}><Plus size={14}/> Add {label}</button>
+      <button
+        type="button"
+        className="ps-add-btn ps-add-btn--inline"
+        onClick={() => onChange([...params, { key: '', value: '' }])}
+      >
+        <Plus size={14}/> Add {label}
+      </button>
     </div>
   );
 };
-
-interface ProjectResourceGroupProps {
-  type: RecruiterResourceType;
-  resources: RecruiterResource[];
-  selectedIds: string[];
-  disabled: boolean;
-  onToggle: (resourceId: string) => void;
-  onManage: () => void;
-}
-
-function ProjectResourceGroup({
-  type,
-  resources,
-  selectedIds,
-  disabled,
-  onToggle,
-  onManage,
-}: ProjectResourceGroupProps) {
-  const isSkill = type === 'skill';
-  const title = isSkill ? 'Skills' : 'MCP Tools';
-  const ResourceIcon = isSkill ? BookOpenCheck : Wrench;
-
-  return (
-    <section className="ps-resource-group">
-      <div className="ps-resource-group-head">
-        <span className="ps-resource-group-icon"><ResourceIcon size={19} /></span>
-        <div>
-          <h3>{title}</h3>
-          <p>Select from your recruiter-wide library.</p>
-        </div>
-        <span className="ps-resource-selected-count">{selectedIds.length} selected</span>
-      </div>
-
-      {resources.length > 0 ? (
-        <div className="ps-resource-options">
-          {resources.map((resource) => {
-            const selected = selectedIds.includes(resource.id);
-            return (
-              <label
-                className={`ps-resource-option${selected ? ' ps-resource-option--selected' : ''}`}
-                key={resource.id}
-              >
-                <input
-                  type="checkbox"
-                  checked={selected}
-                  disabled={disabled}
-                  onChange={() => onToggle(resource.id)}
-                />
-                <span className="ps-resource-checkbox"><CheckCircle size={15} /></span>
-                <span className="ps-resource-copy">
-                  <strong>{resource.name}</strong>
-                  <small>{resource.description}</small>
-                </span>
-              </label>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="ps-resource-empty">
-          <ResourceIcon size={24} />
-          <strong>No {title.toLowerCase()} in your library</strong>
-          <p>Add a reusable entry from the recruiter sidebar first.</p>
-        </div>
-      )}
-
-      <button type="button" className="ps-resource-manage" onClick={onManage}>
-        Manage {title} <ChevronRight size={14} />
-      </button>
-    </section>
-  );
-}
 
 export default function ProjectSettings() {
   const { id }   = useParams<{ id: string }>();
   const isNew    = id === 'new';
   const navigate = useNavigate();
+  const { branding, logoUrl } = useRecruiterBranding();
+  const [failedBrandLogoUrl, setFailedBrandLogoUrl] =
+    useState<string | null>(null);
+  const [searchParams] = useSearchParams();
   const recruiterId = useAuthStore((state) => state.user?.role === 'RECRUITER' ? state.user.id : '');
-  const resourceLibrary = useRecruiterResourcesStore(
-    (state) => state.libraries[recruiterId] ?? EMPTY_RECRUITER_RESOURCE_LIBRARY,
+  const challengeDraftKey = recruiterId
+    ? `mutex:recruiter-challenge-draft:${recruiterId}:${id || 'new'}`
+    : null;
+  const [initialChallengeDraft] = useState(
+    () => isNew ? readChallengeDraft(challengeDraftKey) : null,
   );
-  const toggleProjectResource = useRecruiterResourcesStore((state) => state.toggleProjectResource);
-
-  const [form, setForm]         = useState<Partial<Project>>(emptyTemplate());
-  const [activeTab, setTab]     = useState<Tab>('info');
+  const challengeInteractionDraftKey = challengeDraftKey
+    ? `${challengeDraftKey}:inputs`
+    : null;
+  const [initialInteractionDraft] = useState(() => readReloadDraft<ChallengeInteractionDraft>(
+    challengeInteractionDraftKey,
+    {
+      activeTab: 'info',
+      inviteEmail: '',
+      editingTC: null,
+      showDrawer: false,
+      isLlmModalOpen: false,
+      editingLlmOptionIndex: null,
+    },
+  ));
+  const [form, setForm] = useState<Partial<Project>>(() => ({
+    ...emptyTemplate(),
+    ...(initialChallengeDraft?.form || {}),
+  }));
+  const [draftSaveState, setDraftSaveState] =
+    useState<DraftSaveState>('idle');
+  const [draftSaveRetryNonce, setDraftSaveRetryNonce] = useState(0);
+  const persistedProjectStatusRef =
+    useRef<Project['status']>('DRAFT');
+  const lastQueuedServerDraftSignatureRef =
+    useRef<string | null>(null);
+  const lastPersistedServerDraftSignatureRef =
+    useRef<string | null>(null);
+  const draftSaveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const finalSaveInProgressRef = useRef(false);
+  const componentMountedRef = useRef(true);
+  const [activeTab, setTab]     = useState<Tab>(() => (
+    searchParams.get('tab') === 'candidates'
+      || searchParams.get('tab') === 'results'
+      ? searchParams.get('tab') as 'candidates' | 'results'
+      : normalizeProjectSettingsTab(initialInteractionDraft.activeTab)
+  ));
   const [saving, setSaving]     = useState(false);
+  const [retryingIndexing, setRetryingIndexing] = useState(false);
+  const [leavingSettings, setLeavingSettings] = useState(false);
   const [loading, setLoading]   = useState(!isNew);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [pendingEmails, setPendingEmails] = useState<string[]>([]);
+  const [inviteEmail, setInviteEmail] = useState(
+    initialInteractionDraft.inviteEmail,
+  );
   const [inviting, setInviting] = useState(false);
-  const [viewingCandidate, setViewingCandidate] = useState<string | null>(null);
+  const [resendingCandidateEmail, setResendingCandidateEmail] = useState<string | null>(null);
+  const [viewingCandidate, setViewingCandidate] = useState<{
+    email: string;
+    mode: 'live' | 'recording' | 'no-recording';
+  } | null>(null);
+  const [resolvingViewerEmail, setResolvingViewerEmail] = useState<string | null>(null);
 
   // Test case drawer
-  const [testCases, setTestCases]   = useState<TC[]>([]);
-  const [candidates, setCandidates] = useState<any[]>([]);
-  const [recordingCandidates, setRecordingCandidates] = useState<string[]>([]);
-  const [selectedRecCandidate, setSelectedRecCandidate] = useState<string | null>(null);
-  const [candidateRecordings, setCandidateRecordings] = useState<any[]>([]);
-  const [isLlmModalOpen, setIsLlmModalOpen] = useState(false);
-  const [selectedVideoUrl, setSelectedVideoUrl] = useState<string | null>(null);
-  const [loadingRecordings, setLoadingRecordings] = useState(false);
-  const [activeChatCandidate, setActiveChatCandidate] = useState<string | null>(null);
-  const [editingTC, setEditingTC]   = useState<TC | null>(null);
-  const [showDrawer, setShowDrawer] = useState(false);
+  const [testCases, setTestCases] = useState<TC[]>(
+    () => initialChallengeDraft?.testCases || [],
+  );
+  const [candidatesPage, setCandidatesPage] =
+    useState<PageResponse<ProjectAccess>>(emptyPage());
+  const [candidatesLoading, setCandidatesLoading] = useState(false);
+  const [candidatesError, setCandidatesError] = useState<string | null>(null);
+  const candidateTable = useServerTable({
+    initialSortBy: 'invitedAt',
+    initialSortDirection: 'desc',
+  });
+  const candidates = candidatesPage.items;
+  const [isLlmModalOpen, setIsLlmModalOpen] = useState(
+    initialInteractionDraft.isLlmModalOpen,
+  );
+  const [editingLlmOptionIndex, setEditingLlmOptionIndex] = useState<
+    number | null
+  >(initialInteractionDraft.editingLlmOptionIndex ?? null);
+  const [editingLlmApiKey, setEditingLlmApiKey] =
+    useState<string | null>(null);
+  const [loadingLlmCredentialId, setLoadingLlmCredentialId] =
+    useState<string | null>(null);
+  const [activeChatCandidate, setActiveChatCandidate] = useState<string | null>(() => (
+    searchParams.get('chat') === '1'
+      ? searchParams.get('candidate')
+      : null
+  ));
+  const [commandApprovals, setCommandApprovals] = useState<CommandApprovalRequest[]>([]);
+  const [decidingCommandSessionId, setDecidingCommandSessionId] = useState<string | null>(null);
+  const resolvedCommandApprovalsRef = useRef(new Set<string>());
+  const [editingTC, setEditingTC] = useState<TC | null>(
+    initialInteractionDraft.editingTC,
+  );
+  const [showDrawer, setShowDrawer] = useState(
+    initialInteractionDraft.showDrawer
+      && Boolean(initialInteractionDraft.editingTC),
+  );
   const [savingTC, setSavingTC]     = useState(false);
+  const clearChallengeInteractionDraft = useReloadDraft<ChallengeInteractionDraft>(
+    challengeInteractionDraftKey,
+    {
+      activeTab,
+      inviteEmail,
+      editingTC,
+      showDrawer,
+      isLlmModalOpen,
+      editingLlmOptionIndex,
+    },
+  );
 
-  const [tagsStr, setTagsStr] = useState('');
+  useEffect(() => {
+    if (
+      !isLlmModalOpen
+      || editingLlmOptionIndex === null
+      || editingLlmApiKey !== null
+    ) {
+      return;
+    }
+
+    const option = form.llmOptions?.[editingLlmOptionIndex];
+    if (!option) return;
+    if (option.apiKey) return;
+    if (!option.credentialConfigured || !option.id || !form.id) return;
+
+    let cancelled = false;
+    void recruiterService.getLlmCredential(form.id, option.id)
+      .then((apiKey) => {
+        if (!cancelled) {
+          setEditingLlmApiKey(apiKey);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setIsLlmModalOpen(false);
+          setEditingLlmOptionIndex(null);
+          toast.error(getApiErrorMessage(
+            error,
+            'The saved API key could not be loaded.',
+          ));
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    editingLlmApiKey,
+    editingLlmOptionIndex,
+    form.id,
+    form.llmOptions,
+    isLlmModalOpen,
+  ]);
+
+  const [tags, setTags] = useState<string[]>(
+    () => normalizeChallengeTags(initialChallengeDraft?.tags || []),
+  );
+  const [tagInput, setTagInput] = useState(
+    initialChallengeDraft?.tagInput || '',
+  );
+  const lastChallengeDraftSignatureRef = useRef(
+    challengeDraftSignature(challengeDraftContent(
+      form,
+      tags,
+      tagInput,
+      testCases,
+    )),
+  );
   const [fileTree, setFileTree] = useState<string[]>([]);
+  const [fileTreePage, setFileTreePage] = useState<PageResponse<string>>(
+    emptyPage(100),
+  );
+  const [moreFilesLoading, setMoreFilesLoading] = useState(false);
+  const [directoryInputKey, setDirectoryInputKey] = useState(0);
+  const [environmentDraft, setEnvironmentDraft] = useState('');
+  const [environmentDirty, setEnvironmentDirty] = useState(false);
+  const [showEnvironmentValues, setShowEnvironmentValues] = useState(false);
+
+  useEffect(() => {
+    componentMountedRef.current = true;
+    return () => {
+      componentMountedRef.current = false;
+    };
+  }, []);
+
+  const loadCandidates = useCallback(async (projectId: string) => {
+    setCandidatesLoading(true);
+    setCandidatesError(null);
+    try {
+      const page = await recruiterService.getCandidates(
+        projectId,
+        candidateTable.request,
+      );
+      setCandidatesPage(page);
+      candidateTable.controls.setPageWithinTotal(page.totalPages);
+    } catch (error: unknown) {
+      setCandidatesError(getApiErrorMessage(error, 'Candidate statuses could not be loaded.'));
+    } finally {
+      setCandidatesLoading(false);
+    }
+  }, [candidateTable.controls, candidateTable.request]);
 
   useEffect(() => {
     if (!isNew && id) {
       Promise.all([
         recruiterService.getProject(id),
-        recruiterService.getProjectFileTree(id).catch(() => []),
-        recruiterService.getCandidates(id).catch(() => [])
-      ]).then(([t, tree, cands]) => {
-        setForm({ ...emptyTemplate(), ...t });
-        setTagsStr((t.tags || []).join(', '));
-        setTestCases(Object.values(t.testCases || {}) as TC[]);
-        setFileTree(tree || []);
-        // Only show active candidates
-        setCandidates((cands || []).filter((c: any) => c.active !== false));
+        recruiterService.getProjectFileTree(id)
+          .catch(() => emptyPage<string>(100)),
+      ]).then(([t, tree]) => {
+        const storedDraft = readChallengeDraft(challengeDraftKey);
+        const serverUpdatedAt = Date.parse(t.updatedAt || '');
+        const draftSavedAt = Date.parse(storedDraft?.savedAt || '');
+        const restoredDraft = storedDraft
+          && (
+            !Number.isFinite(serverUpdatedAt)
+            || draftSavedAt > serverUpdatedAt
+          )
+          ? storedDraft
+          : null;
+        if (storedDraft && !restoredDraft && challengeDraftKey) {
+          clearChallengeDraft(challengeDraftKey);
+        }
+        const serverForm = {
+          ...emptyTemplate(),
+          ...t,
+          llmOptions: t.llmOptions?.map(option => ({
+            ...option,
+            capabilities: normalizeLlmCapabilities(option.capabilities),
+          })),
+        };
+        const restoredForm = {
+          ...serverForm,
+          ...(restoredDraft?.form || {}),
+        };
+        const serverTags = normalizeChallengeTags(t.tags || []);
+        const restoredTags = normalizeChallengeTags(
+          restoredDraft?.tags || serverTags,
+        );
+        const restoredTagInput = restoredDraft?.tagInput || '';
+        const serverTestCases = Object.values(t.testCases || {}) as TC[];
+        const restoredTestCases = restoredDraft?.testCases
+          || serverTestCases;
+        const persistedDraftSignature = serverDraftSignature(
+          serverDraftPayload(
+            serverForm,
+            serverTags,
+            serverTestCases,
+          ),
+        );
+        persistedProjectStatusRef.current = t.status;
+        lastQueuedServerDraftSignatureRef.current =
+          persistedDraftSignature;
+        lastPersistedServerDraftSignatureRef.current =
+          persistedDraftSignature;
+        setDraftSaveState(t.status === 'DRAFT' ? 'saved' : 'idle');
+        lastChallengeDraftSignatureRef.current = challengeDraftSignature(
+          challengeDraftContent(
+            restoredForm,
+            restoredTags,
+            restoredTagInput,
+            restoredTestCases,
+          ),
+        );
+        setForm({
+          ...restoredForm,
+        });
+        setTags(restoredTags);
+        setTagInput(restoredTagInput);
+        setTestCases(restoredTestCases);
+        setFileTree(tree.items);
+        setFileTreePage(tree);
+        setEnvironmentDraft('');
+        setEnvironmentDirty(false);
+        setShowEnvironmentValues(false);
         setLoading(false);
       }).catch(() => { toast.error('Challenge not found'); navigate('/recruiter'); });
-    } else {
-      setLoading(false);
     }
-  }, [id, isNew]);
+  }, [challengeDraftKey, id, isNew, navigate]);
+
+  useEffect(() => {
+    if (!challengeDraftKey || loading) return undefined;
+    const timer = window.setTimeout(() => {
+      const content = challengeDraftContent(
+        form,
+        tags,
+        tagInput,
+        testCases,
+      );
+      const signature = challengeDraftSignature(content);
+      if (signature === lastChallengeDraftSignatureRef.current) return;
+      try {
+        window.localStorage.setItem(
+          challengeDraftKey,
+          JSON.stringify({
+            version: 1,
+            savedAt: new Date().toISOString(),
+            ...content,
+          } satisfies RecruiterChallengeDraft),
+        );
+        lastChallengeDraftSignatureRef.current = signature;
+      } catch {
+        // Draft persistence is best-effort; normal server saves still work.
+      }
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [
+    challengeDraftKey,
+    form,
+    loading,
+    tagInput,
+    tags,
+    testCases,
+  ]);
+
+  const loadMoreProjectFiles = useCallback(async () => {
+    const projectId = form.id || id;
+    if (!projectId || fileTreePage.last || moreFilesLoading) return;
+    setMoreFilesLoading(true);
+    try {
+      const nextPage = await recruiterService.getProjectFileTree(projectId, {
+        page: fileTreePage.page + 1,
+        size: fileTreePage.size || 100,
+      });
+      setFileTree(current => [
+        ...current,
+        ...nextPage.items.filter(path => !current.includes(path)),
+      ]);
+      setFileTreePage(nextPage);
+    } catch (error) {
+      toast.error(getApiErrorMessage(
+        error,
+        'More challenge files could not be loaded.',
+      ));
+    } finally {
+      setMoreFilesLoading(false);
+    }
+  }, [
+    fileTreePage,
+    form.id,
+    id,
+    moreFilesLoading,
+  ]);
+
+  useEffect(() => {
+    if (
+      (activeTab !== 'candidates' && activeTab !== 'results')
+      || isNew
+      || !id
+    ) return undefined;
+    const timer = window.setTimeout(() => {
+      void loadCandidates(id);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [activeTab, id, isNew, loadCandidates]);
+
+  useEffect(() => {
+    if (
+      (activeTab !== 'candidates' && activeTab !== 'results')
+      || !id
+      || isNew
+    ) return;
+
+    const candidateStatusTimer = window.setInterval(() => {
+      void loadCandidates(id);
+    }, 10_000);
+
+    return () => window.clearInterval(candidateStatusTimer);
+  }, [activeTab, id, isNew, loadCandidates]);
+
+  useEffect(() => {
+    const preparationInProgress = form.indexingStatus === 'IN_PROGRESS'
+      || form.imageStatus === 'BUILDING';
+    if (!id || isNew || !preparationInProgress) return;
+
+    let cancelled = false;
+    let pollTimer: number | undefined;
+
+    const pollIndexingStatus = async () => {
+      try {
+        const project = await recruiterService.getProject(id);
+        if (cancelled) return;
+
+        const nextStatus = project.indexingStatus;
+        const nextIndexedChunkCount = project.indexedChunkCount;
+        const nextImageStatus = project.imageStatus;
+        setForm((current) => (
+          current.indexingStatus === nextStatus
+            && current.indexedChunkCount === nextIndexedChunkCount
+            && current.imageStatus === nextImageStatus
+            ? current
+            : {
+                ...current,
+                indexingStatus: nextStatus,
+                indexedChunkCount: nextIndexedChunkCount,
+                imageStatus: nextImageStatus,
+                currentImageId: project.currentImageId,
+              }
+        ));
+
+        if (
+          nextStatus === 'COMPLETED'
+          && (nextIndexedChunkCount ?? 0) > 0
+          && nextImageStatus !== 'BUILDING'
+        ) {
+          toast.success(
+            project.projectArchiveKey && nextImageStatus !== 'READY'
+              ? 'Code index is ready. Use the final Save to prepare the runtime.'
+              : 'Challenge preparation is ready.',
+          );
+          return;
+        }
+        if (nextStatus === 'FAILED' || nextImageStatus === 'FAILED') {
+          toast.error('Challenge preparation failed. Check code indexing and the Dockerfile, then save again.');
+          return;
+        }
+      } catch {
+        // A transient refresh error should not unblock the page while indexing continues.
+      }
+
+      if (!cancelled) {
+        pollTimer = window.setTimeout(pollIndexingStatus, 1500);
+      }
+    };
+
+    pollTimer = window.setTimeout(pollIndexingStatus, 1500);
+
+    return () => {
+      cancelled = true;
+      if (pollTimer !== undefined) window.clearTimeout(pollTimer);
+    };
+  }, [form.imageStatus, form.indexingStatus, id, isNew]);
 
   useEffect(() => {
     if (!id || isNew) return;
-    const evtSource = new EventSource(`${import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080'}/api/terminal/notifications/${id}`);
-    evtSource.onmessage = (e) => {
+
+    let cancelled = false;
+    let pollTimer: number | undefined;
+    resolvedCommandApprovalsRef.current.clear();
+
+    const pollCommandApprovals = async () => {
       try {
-        const data = JSON.parse(e.data);
-        if (data.type === 'COMMAND_APPROVAL') {
-          toast(`Candidate wants to run: ${data.command}`, { icon: '⚠️' });
+        const pending = (
+          await terminalApprovalService.getPending(id)
+        ).items;
+        if (cancelled) return;
+        const visiblePending = pending.filter(request => (
+          !resolvedCommandApprovalsRef.current.has(
+            `${request.sessionId}:${request.requestedAt}`,
+          )
+        ));
+
+        setCommandApprovals(visiblePending);
+      } catch {
+        // Keep the last visible requests during a transient polling failure.
+      } finally {
+        if (!cancelled) {
+          pollTimer = window.setTimeout(pollCommandApprovals, 2000);
         }
-      } catch (err) {}
+      }
     };
-    return () => evtSource.close();
+
+    void pollCommandApprovals();
+    return () => {
+      cancelled = true;
+      if (pollTimer !== undefined) window.clearTimeout(pollTimer);
+    };
   }, [id, isNew]);
 
-  useEffect(() => {
-    if (activeTab === 'recordings' && id && !isNew) {
-      recruiterService.getCandidatesWithRecordings(id)
-        .then(setRecordingCandidates)
-        .catch(console.error);
-    }
-  }, [activeTab, id, isNew]);
-
-  const handleSelectRecCandidate = async (email: string) => {
-    setSelectedRecCandidate(email);
-    setSelectedVideoUrl(null);
-    if (!id) return;
-    setLoadingRecordings(true);
+  const handleCommandDecision = useCallback(async (
+    sessionId: string,
+    approved: boolean,
+  ) => {
+    if (decidingCommandSessionId) return;
+    const request = commandApprovals.find(
+      commandApproval => commandApproval.sessionId === sessionId,
+    );
+    setDecidingCommandSessionId(sessionId);
     try {
-      const records = await recruiterService.getCandidateRecordings(id, email);
-      setCandidateRecordings(records || []);
-    } catch (err) {
-      toast.error('Failed to load candidate recordings');
+      await terminalApprovalService.respond(sessionId, approved);
+      if (request) {
+        resolvedCommandApprovalsRef.current.add(
+          `${request.sessionId}:${request.requestedAt}`,
+        );
+      }
+      setCommandApprovals(current => current.filter(
+        request => request.sessionId !== sessionId,
+      ));
+      toast.success(approved ? 'Command approved' : 'Command rejected');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(
+        error,
+        'The command decision could not be applied.',
+      ));
+      if (id && !isNew) {
+        try {
+          setCommandApprovals(
+            (await terminalApprovalService.getPending(id)).items,
+          );
+        } catch {
+          // Preserve the decision error if the follow-up refresh also fails.
+        }
+      }
     } finally {
-      setLoadingRecordings(false);
+      setDecidingCommandSessionId(null);
     }
+  }, [commandApprovals, decidingCommandSessionId, id, isNew]);
+
+  const addTags = useCallback((values: string[]) => {
+    setTags(current => normalizeChallengeTags([...current, ...values]));
+  }, []);
+
+  const commitTagInput = useCallback(() => {
+    if (!tagInput.trim()) return;
+    addTags([tagInput]);
+    setTagInput('');
+  }, [addTags, tagInput]);
+
+  const challengeTags = () => normalizeChallengeTags([
+    ...tags,
+    tagInput,
+  ]);
+
+  const projectPayload = (
+    status: 'DRAFT' | 'ACTIVE' = form.status === 'ACTIVE' ? 'ACTIVE' : 'DRAFT',
+  ) => {
+    const payload = {
+      ...form,
+      tags: challengeTags(),
+      testCases: Object.fromEntries(testCases.map(t => [t.id, t])),
+      status,
+      ...(environmentDirty ? { environmentFile: environmentDraft } : {}),
+    };
+    return payload;
   };
 
-  const handlePlayVideo = async (recordingS3Key: string) => {
+  const draftAutosavePayload = useMemo(
+    () => serverDraftPayload(
+      form,
+      tags,
+      testCases,
+      environmentDirty ? environmentDraft : undefined,
+    ),
+    [
+      environmentDirty,
+      environmentDraft,
+      form,
+      tags,
+      testCases,
+    ],
+  );
+  const draftAutosaveSignature = useMemo(
+    () => serverDraftSignature(draftAutosavePayload),
+    [draftAutosavePayload],
+  );
+
+  const saveReloadDraftImmediately = useCallback(() => {
+    if (!challengeDraftKey) return;
+    const content = challengeDraftContent(
+      form,
+      tags,
+      tagInput,
+      testCases,
+    );
     try {
-      const url = await recruiterService.getViewUrl(recordingS3Key);
-      const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
-      const fullUrl = url.startsWith('http') ? url : `${API_BASE}${url}`;
-      setSelectedVideoUrl(fullUrl);
-    } catch (err) {
-      toast.error('Failed to load video URL');
+      window.localStorage.setItem(
+        challengeDraftKey,
+        JSON.stringify({
+          version: 1,
+          savedAt: new Date().toISOString(),
+          ...content,
+        } satisfies RecruiterChallengeDraft),
+      );
+      lastChallengeDraftSignatureRef.current =
+        challengeDraftSignature(content);
+    } catch {
+      // The server draft remains the primary recovery path.
+    }
+  }, [
+    challengeDraftKey,
+    form,
+    tagInput,
+    tags,
+    testCases,
+  ]);
+
+  useEffect(() => {
+    const projectId = form.id || (!isNew ? id : undefined);
+    if (
+      !projectId
+      || loading
+      || saving
+      || finalSaveInProgressRef.current
+      || persistedProjectStatusRef.current !== 'DRAFT'
+      || draftAutosaveSignature
+        === lastQueuedServerDraftSignatureRef.current
+    ) {
+      return undefined;
+    }
+
+    const queuedPayload = draftAutosavePayload;
+    const queuedSignature = draftAutosaveSignature;
+    const timer = window.setTimeout(() => {
+      if (finalSaveInProgressRef.current) return;
+
+      lastQueuedServerDraftSignatureRef.current = queuedSignature;
+      setDraftSaveState('saving');
+      draftSaveChainRef.current = draftSaveChainRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          const updated = await recruiterService.updateProject(
+            projectId,
+            queuedPayload,
+          );
+          lastPersistedServerDraftSignatureRef.current =
+            queuedSignature;
+          if (!componentMountedRef.current) return;
+          setForm(current => ({
+            ...current,
+            updatedAt: updated.updatedAt,
+            environmentConfigured: updated.environmentConfigured,
+            imageStatus: updated.imageStatus,
+          }));
+          if (
+            lastQueuedServerDraftSignatureRef.current
+            === queuedSignature
+          ) {
+            setDraftSaveState('saved');
+          }
+        })
+        .catch(() => {
+          if (
+            lastQueuedServerDraftSignatureRef.current
+            === queuedSignature
+          ) {
+            lastQueuedServerDraftSignatureRef.current =
+              lastPersistedServerDraftSignatureRef.current;
+            if (componentMountedRef.current) {
+              setDraftSaveState('error');
+            }
+          }
+        });
+    }, 900);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    draftAutosavePayload,
+    draftAutosaveSignature,
+    draftSaveRetryNonce,
+    form.id,
+    id,
+    isNew,
+    loading,
+    saving,
+  ]);
+
+  const retryDraftSave = () => {
+    lastQueuedServerDraftSignatureRef.current =
+      lastPersistedServerDraftSignatureRef.current;
+    setDraftSaveState('idle');
+    setDraftSaveRetryNonce(current => current + 1);
+  };
+
+  const handleBackToChallenges = async () => {
+    if (leavingSettings) return;
+    saveReloadDraftImmediately();
+
+    const projectId = form.id || (!isNew ? id : undefined);
+    if (
+      !projectId
+      || persistedProjectStatusRef.current !== 'DRAFT'
+    ) {
+      navigate('/recruiter');
+      return;
+    }
+
+    setLeavingSettings(true);
+    finalSaveInProgressRef.current = true;
+    setDraftSaveState('saving');
+    try {
+      await draftSaveChainRef.current.catch(() => undefined);
+      if (
+        draftAutosaveSignature
+        !== lastPersistedServerDraftSignatureRef.current
+      ) {
+        await recruiterService.updateProject(
+          projectId,
+          draftAutosavePayload,
+        );
+        lastQueuedServerDraftSignatureRef.current =
+          draftAutosaveSignature;
+        lastPersistedServerDraftSignatureRef.current =
+          draftAutosaveSignature;
+      }
+      setDraftSaveState('saved');
+    } catch (error: unknown) {
+      setDraftSaveState('error');
+      toast.error(getApiErrorMessage(
+        error,
+        'The latest changes are saved in this browser and can be retried when you reopen the draft.',
+      ));
+    } finally {
+      navigate('/recruiter');
     }
   };
 
-  /* ── auto-draft: save project when leaving Details tab if isNew ── */
+  const hasUsableCodeIndex = form.indexingStatus === 'COMPLETED'
+    && (form.indexedChunkCount ?? 0) > 0;
+
+  const activationRequirementsMet = () => Boolean(
+    form.name?.trim()
+    && form.description?.trim()
+    && form.readme?.trim()
+    && form.difficulty
+    && form.category
+    && form.estimatedMinutes
+    && challengeTags().length > 0
+    && fileTree.length > 0
+    && testCases.length > 0
+    && hasUsableCodeIndex
+  );
+
+  const createDraftIdentity = async () => {
+    if (form.id) return form.id;
+    if (!form.name?.trim()) {
+      toast.error('Please enter a Challenge Name first');
+      return null;
+    }
+    const created = await recruiterService.createProject(projectPayload('DRAFT'));
+    const savedTags = normalizeChallengeTags(
+      created.tags || challengeTags(),
+    );
+    const persistedDraftSignature = serverDraftSignature(
+      serverDraftPayload(created, savedTags, testCases),
+    );
+    persistedProjectStatusRef.current = 'DRAFT';
+    lastQueuedServerDraftSignatureRef.current =
+      persistedDraftSignature;
+    lastPersistedServerDraftSignatureRef.current =
+      persistedDraftSignature;
+    setDraftSaveState('saved');
+    lastChallengeDraftSignatureRef.current = challengeDraftSignature(
+      challengeDraftContent(created, savedTags, '', testCases),
+    );
+    if (challengeDraftKey) {
+      clearChallengeDraft(challengeDraftKey);
+    }
+    setForm(created);
+    setTags(savedTags);
+    setTagInput('');
+    clearChallengeInteractionDraft();
+    if (environmentDirty) {
+      setEnvironmentDraft('');
+      setEnvironmentDirty(false);
+      setShowEnvironmentValues(false);
+    }
+    navigate(`/recruiter/projects/${created.id}/settings`, { replace: true });
+    return created.id;
+  };
+
+  /* ── Navigation stores only the initial draft identity; it never prepares Docker. ── */
   const handleTabSwitch = async (newTab: Tab) => {
-    // If switching away from Details on a brand-new project, auto-create a DRAFT
-    if (isNew && activeTab === 'info' && newTab !== 'info' && form.name?.trim() && !form.id) {
+    if (newTab !== 'info' && !form.id) {
       try {
-        const payload = {
-          ...form,
-          tags: tagsStr.split(',').map(s => s.trim()).filter(Boolean),
-          testCases: Object.fromEntries(testCases.map(t => [t.id, t])),
-          status: 'DRAFT' as const,
-        };
-        const created = await recruiterService.createProject(payload);
-        setForm(created);
-        navigate(`/recruiter/projects/${created.id}/settings`, { replace: true });
-      } catch (err: any) {
-        toast.error('Please fill in Challenge Name first');
+        const projectId = await createDraftIdentity();
+        if (!projectId) return;
+      } catch (error: unknown) {
+        toast.error(getApiErrorMessage(error, 'Could not start the challenge draft'));
         return;
       }
+    }
+    const projectId = form.id || (id !== 'new' ? id : undefined);
+    if (
+      (newTab === 'candidates' || newTab === 'results')
+      && projectId
+    ) {
+      void loadCandidates(projectId);
     }
     setTab(newTab);
   };
 
-  /* ── save / update draft ── */
-  const handleSave = async (silent = false) => {
+  /* ── The final-page save is the only wizard action that prepares Docker. ── */
+  const handleFinalSave = async () => {
     if (!form.name?.trim()) { toast.error('Name is required'); return; }
+    if (form.status === 'ACTIVE' && !activationRequirementsMet()) {
+      toast.error(
+        'Please fill all mandatory fields (including Starter Files & Test Cases) before saving an active challenge',
+        { duration: 4000 },
+      );
+      return;
+    }
+    finalSaveInProgressRef.current = true;
     setSaving(true);
     try {
-      const payload = {
-        ...form,
-        tags: tagsStr.split(',').map(s => s.trim()).filter(Boolean),
-        testCases: Object.fromEntries(testCases.map(t => [t.id, t])),
-      };
-      const currentId = form.id || id;
-      const updated = currentId && currentId !== 'new'
-        ? await recruiterService.updateProject(currentId, payload)
-        : await recruiterService.createProject({ ...payload, status: 'DRAFT' as const });
+      await draftSaveChainRef.current.catch(() => undefined);
+      let currentId = form.id || (id !== 'new' ? id : undefined);
+      if (!currentId) {
+        currentId = await createDraftIdentity() || undefined;
+      }
+      if (!currentId) return;
+
+      const updated = await recruiterService.finalizeProject(
+        currentId,
+        projectPayload(),
+      );
+      const savedTags = normalizeChallengeTags(
+        updated.tags || challengeTags(),
+      );
+      const persistedDraftSignature = serverDraftSignature(
+        serverDraftPayload(updated, savedTags, testCases),
+      );
+      persistedProjectStatusRef.current = updated.status;
+      lastQueuedServerDraftSignatureRef.current =
+        persistedDraftSignature;
+      lastPersistedServerDraftSignatureRef.current =
+        persistedDraftSignature;
+      setDraftSaveState(
+        updated.status === 'DRAFT' ? 'saved' : 'idle',
+      );
+      lastChallengeDraftSignatureRef.current = challengeDraftSignature(
+        challengeDraftContent(updated, savedTags, '', testCases),
+      );
+      if (challengeDraftKey) {
+        clearChallengeDraft(challengeDraftKey);
+      }
       setForm(updated);
-      if (!silent) toast.success('Draft saved');
-      if (!currentId || currentId === 'new') {
+      setTags(savedTags);
+      setTagInput('');
+      if (environmentDirty) {
+        setEnvironmentDraft('');
+        setEnvironmentDirty(false);
+        setShowEnvironmentValues(false);
+      }
+      toast.success(
+        updated.status === 'ACTIVE'
+          ? 'Challenge saved. The prepared runtime will be used for new candidates.'
+          : 'Draft saved and its runtime prepared.',
+      );
+      if (id === 'new') {
         navigate(`/recruiter/projects/${updated.id}/settings`, { replace: true });
       }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to save');
+    } catch (error: unknown) {
+      const currentId = form.id || (id !== 'new' ? id : undefined);
+      if (currentId) {
+        try {
+          const latest = await recruiterService.getProject(currentId);
+          setForm(current => ({
+            ...current,
+            indexingStatus: latest.indexingStatus,
+            indexedChunkCount: latest.indexedChunkCount,
+            imageStatus: latest.imageStatus,
+            currentImageId: latest.currentImageId,
+          }));
+        } catch {
+          // Preserve the final-save error when the status refresh also fails.
+        }
+      }
+      toast.error(getApiErrorMessage(error, 'Failed to save and prepare the challenge'));
     } finally {
+      finalSaveInProgressRef.current = false;
       setSaving(false);
     }
   };
 
-  
-  
-  /* ── toggle activation: make the challenge live or draft ── */
-  const handleToggleActivation = async () => {
-    const isActivating = form.status !== 'ACTIVE';
-    
-    if (isActivating) {
-      // Validate all mandatory fields
-      if (!form.name?.trim() || !form.description?.trim() || !form.readme?.trim() ||
-          !form.difficulty || !form.category || !form.estimatedMinutes ||
-          !tagsStr.trim() || fileTree.length === 0 || testCases.length === 0) {
-        toast.error('Please fill all mandatory fields (including Starter Files & Test Cases) to activate the challenge', { duration: 4000 });
-        return;
-      }
-    }
-    
-    setSaving(true);
+  const handleRetryIndexing = async () => {
+    const projectId = form.id || (!isNew ? id : undefined);
+    if (!projectId || retryingIndexing) return;
+
+    setRetryingIndexing(true);
     try {
-      const payload = {
-        ...form,
-        tags: tagsStr.split(',').map(s => s.trim()).filter(Boolean),
-        testCases: Object.fromEntries(testCases.map(t => [t.id, t])),
-        status: (isActivating ? 'ACTIVE' : 'DRAFT') as 'ACTIVE' | 'DRAFT',
-      };
-      const currentId = form.id || (id !== 'new' ? id : undefined);
-      const updated = currentId
-        ? await recruiterService.updateProject(currentId, payload)
-        : await recruiterService.createProject(payload);
-      setForm(updated);
-      toast.success(isActivating ? 'Challenge activated! Candidates with a link can now access it.' : 'Challenge deactivated. It is now a draft.');
-      if (!currentId) {
-        navigate(`/recruiter/projects/${updated.id}/settings`, { replace: true });
-      }
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to update activation status');
+      const updated = await recruiterService.startProjectIndexing(projectId);
+      setForm(current => ({
+        ...current,
+        indexingStatus: updated.indexingStatus,
+        indexedChunkCount: updated.indexedChunkCount,
+      }));
+      toast.success('Indexing restarted using the existing starter files.');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(
+        error,
+        'Code indexing could not be restarted.',
+      ));
     } finally {
-      setSaving(false);
+      setRetryingIndexing(false);
     }
+  };
+
+  /* ── Activation is local until the final-page save. ── */
+  const handleToggleActivation = () => {
+    const isActivating = form.status !== 'ACTIVE';
+
+    if (isActivating && !hasUsableCodeIndex) {
+      toast.error(
+        `${form.name?.trim() || 'This challenge'} can be activated after its code embeddings and index are ready.`,
+        { duration: 4000 },
+      );
+      return;
+    }
+
+    if (isActivating && !activationRequirementsMet()) {
+      toast.error(
+        'Please fill all mandatory fields (including Starter Files & Test Cases) to activate the challenge',
+        { duration: 4000 },
+      );
+      return;
+    }
+
+    setForm(current => ({
+      ...current,
+      status: isActivating ? 'ACTIVE' : 'DRAFT',
+    }));
+    toast.success(
+      isActivating
+        ? 'Challenge marked active. Click Save on the final page to apply it.'
+        : 'Challenge marked as draft. Click Save Draft on the final page to apply it.',
+    );
   };
 /* ── test case CRUD ── */
   const openNew  = () => { setEditingTC(emptyTC()); setShowDrawer(true); };
@@ -594,87 +1670,609 @@ export default function ProjectSettings() {
     if (!form.id) return;
     try {
       await recruiterService.revokeAccess(form.id, email);
-      // Remove immediately from UI — don't wait for re-fetch
-      setCandidates(prev => prev.filter(c => c.userEmail !== email));
+      await loadCandidates(form.id);
       toast.success('Access revoked');
-    } catch {
-      toast.error('Failed to revoke access');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Failed to revoke access'));
     }
   };
 
-  const addToPending = () => {
+  const handleViewCandidate = async (candidate: ProjectAccess) => {
+    if (!form.id || resolvingViewerEmail) return;
+
+    setResolvingViewerEmail(candidate.userEmail);
+    try {
+      const currentCandidate = await recruiterService.getCandidate(
+        form.id,
+        candidate.userEmail,
+      );
+      const sessionIsLive = isCandidateSessionLive(currentCandidate);
+      let mode: 'live' | 'recording' | 'no-recording' = sessionIsLive
+        ? 'live'
+        : 'no-recording';
+
+      if (!sessionIsLive) {
+        try {
+          const recording = await recruiterService.getRecording(
+            form.id,
+            candidate.userEmail,
+          );
+          if (
+            recording.status === 'COMPLETED'
+            && Boolean(recording.id)
+            && Boolean(recording.storageKey)
+            && (recording.totalSizeBytes ?? 0) > 0
+          ) {
+            mode = 'recording';
+          }
+        } catch (error: unknown) {
+          if (axios.isAxiosError(error) && error.response?.status === 404) {
+            mode = 'no-recording';
+          } else {
+            throw error;
+          }
+        }
+      }
+
+      setActiveChatCandidate(null);
+      setViewingCandidate({
+        email: candidate.userEmail,
+        mode,
+      });
+    } catch (error: unknown) {
+      toast.error(
+        getApiErrorMessage(error, 'Could not load this candidate session.'),
+      );
+    } finally {
+      setResolvingViewerEmail(null);
+    }
+  };
+
+  const hasReadyRuntime = !form.projectArchiveKey || (
+    form.imageStatus === 'READY'
+    && Boolean(form.currentImageId)
+  );
+  const finalSaveActionLabel =
+    form.status === 'ACTIVE' ? 'Save' : 'Save Draft';
+  const challengeShareReady = hasUsableCodeIndex && hasReadyRuntime;
+  const projectSetupStatus = !hasUsableCodeIndex
+    ? {
+        failed: form.indexingStatus === 'FAILED',
+        busy: form.indexingStatus === 'IN_PROGRESS',
+        message: form.indexingStatus === 'FAILED'
+          ? form.projectArchiveKey
+            ? 'Code indexing failed for the saved starter files. Retry indexing; re-upload only if the source files changed.'
+            : 'Code indexing failed because no saved starter archive is available. Upload the starter files to retry.'
+          : form.indexingStatus === 'IN_PROGRESS'
+            ? `Project setup is running in the background. Creating code embeddings and the search index; Docker runtime preparation follows ${finalSaveActionLabel} on the final AI Settings page.`
+            : `Project setup is incomplete. Upload starter files to start background embedding and indexing; ${finalSaveActionLabel} on the final AI Settings page prepares the Docker runtime.`,
+        label: form.indexingStatus === 'FAILED'
+          ? 'Setup needs attention'
+          : 'Project setup in background',
+      }
+    : !hasReadyRuntime
+      ? {
+          failed: form.imageStatus === 'FAILED',
+          busy: form.imageStatus === 'BUILDING',
+          message: form.imageStatus === 'FAILED'
+            ? `Embedding and indexing are ready, but Docker image creation failed. Correct the Dockerfile and select ${finalSaveActionLabel} again.`
+            : form.imageStatus === 'BUILDING'
+              ? 'Project setup is running in the background. Creating the Docker image and publishing the candidate runtime.'
+              : `Embedding and indexing are ready. Select ${finalSaveActionLabel} on the final AI Settings page to create the Docker image; setup remains incomplete until the runtime is ready.`,
+          label: form.imageStatus === 'FAILED'
+            ? 'Setup needs attention'
+            : form.imageStatus === 'BUILDING'
+              ? 'Creating Docker image'
+              : `${finalSaveActionLabel} required`,
+        }
+      : null;
+
+  const deliverCandidateInvitation = async (email: string, clearInput: boolean) => {
+    if (!form.id) return;
+    try {
+      if (!challengeShareReady) {
+        toast.error(
+          `A usable code index and prepared runtime are required. Finish the wizard and select ${finalSaveActionLabel} on the final AI Settings page.`,
+          { id: 'invite' },
+        );
+        return;
+      }
+
+      const [invitedCandidate] = await recruiterService.inviteCandidates(form.id, [email]);
+      if (!invitedCandidate) {
+        throw new Error('Invitation response did not include candidate access');
+      }
+
+      candidateTable.controls.resetToFirstPage();
+      await loadCandidates(form.id);
+      if (clearInput) setInviteEmail('');
+      setCandidatesError(null);
+      if (invitedCandidate.status === 'SENDING') {
+        toast('This invitation is already being sent.', { id: 'invite' });
+      } else if (
+        invitedCandidate.status === 'JOINED'
+        || invitedCandidate.status === 'COMPLETED'
+        || invitedCandidate.status === 'EXPIRED'
+      ) {
+        toast.error(
+          invitedCandidate.status === 'COMPLETED'
+            ? 'This candidate already completed the challenge.'
+            : 'This candidate already started this challenge.',
+          { id: 'invite' },
+        );
+      } else {
+        toast.success(
+          clearInput
+            ? `${email} invited successfully`
+            : `Secure interview link sent to ${email}`,
+          { id: 'invite' },
+        );
+      }
+    } catch (error: unknown) {
+      try {
+        const latestProject = await recruiterService.getProject(form.id);
+        setForm((current) => ({
+          ...current,
+          indexingStatus: latestProject.indexingStatus,
+          indexedChunkCount: latestProject.indexedChunkCount,
+          imageStatus: latestProject.imageStatus,
+          currentImageId: latestProject.currentImageId,
+        }));
+      } catch {
+        // Preserve the original invitation error if status refresh also fails.
+      }
+      await loadCandidates(form.id);
+      toast.error(getApiErrorMessage(error, 'Failed to invite candidate'), {
+        id: 'invite',
+      });
+    }
+  };
+
+  const handleInviteCandidate = async () => {
     const email = inviteEmail.trim().toLowerCase();
-    if (!email) return;
-    // Basic email validation
+    if (!email || inviting) return;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast.error('Please enter a valid email address');
       return;
     }
-    if (pendingEmails.includes(email)) {
-      toast.error('Email already added');
-      return;
-    }
-    setPendingEmails(prev => [...prev, email]);
-    setInviteEmail('');
-  };
-
-  const handleInviteAll = async () => {
-    if (pendingEmails.length === 0) return;
     if (!form.id) {
       toast.error('Please save the challenge before inviting candidates.', { id: 'invite' });
       return;
     }
+    const existingCandidate = candidates.find(
+      (candidate) => candidate.userEmail.toLowerCase() === email,
+    );
+    const canRetry = existingCandidate
+      && ['DELIVERY_FAILED', 'LINK_UPDATE_REQUIRED'].includes(existingCandidate.status);
+    if (existingCandidate && !canRetry) {
+      toast.error('This candidate has already been invited');
+      return;
+    }
+
     setInviting(true);
     try {
-      await recruiterService.inviteCandidates(form.id, pendingEmails);
-      toast.success(`${pendingEmails.length} candidate${pendingEmails.length > 1 ? 's' : ''} invited successfully`);
-      setPendingEmails([]);
-      setInviteEmail('');
-      const updatedCandidates = await recruiterService.getCandidates(form.id);
-      setCandidates((updatedCandidates || []).filter((c: any) => c.active !== false));
-    } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to invite candidates');
+      await deliverCandidateInvitation(email, true);
     } finally {
       setInviting(false);
     }
   };
 
+  const handleSendSecureLink = async (email: string) => {
+    if (resendingCandidateEmail || inviting) return;
+    setResendingCandidateEmail(email);
+    try {
+      await deliverCandidateInvitation(email, false);
+    } finally {
+      setResendingCandidateEmail(null);
+    }
+  };
+
+  const handleEditLlmOption = async (optionIndex: number) => {
+    const option = form.llmOptions?.[optionIndex];
+    if (!option) return;
+
+    if (
+      option.apiKey
+      || !option.credentialConfigured
+      || !option.id
+      || !form.id
+    ) {
+      setEditingLlmApiKey(option.apiKey || null);
+      setEditingLlmOptionIndex(optionIndex);
+      setIsLlmModalOpen(true);
+      return;
+    }
+
+    setLoadingLlmCredentialId(option.id);
+    try {
+      const apiKey = await recruiterService.getLlmCredential(
+        form.id,
+        option.id,
+      );
+      setEditingLlmApiKey(apiKey);
+      setEditingLlmOptionIndex(optionIndex);
+      setIsLlmModalOpen(true);
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(
+        error,
+        'The saved API key could not be loaded.',
+      ));
+    } finally {
+      setLoadingLlmCredentialId(null);
+    }
+  };
+
   if (loading) return <div className="ps-loading">Loading…</div>;
 
-  const resourceProjectId = form.id || (!isNew ? id : undefined);
-  const resourceAssignment = resourceProjectId
-    ? resourceLibrary.assignments[resourceProjectId] ?? { skillIds: [], mcpToolIds: [] }
-    : { skillIds: [], mcpToolIds: [] };
-  const selectedSkillIds = resourceAssignment.skillIds.filter((resourceId) =>
-    resourceLibrary.skills.some((resource) => resource.id === resourceId));
-  const selectedMcpToolIds = resourceAssignment.mcpToolIds.filter((resourceId) =>
-    resourceLibrary.mcpTools.some((resource) => resource.id === resourceId));
-  const selectedResourceCount = selectedSkillIds.length + selectedMcpToolIds.length;
+  const editingLlmOption = editingLlmOptionIndex === null
+    ? undefined
+    : form.llmOptions?.[editingLlmOptionIndex];
+  const llmModalInitialConfig: LLMConfig | undefined = editingLlmOption
+    ? {
+        provider: normalizeLlmProviderForModal(editingLlmOption.provider),
+        model: editingLlmOption.model,
+        credentials: editingLlmApiKey || editingLlmOption.apiKey
+          ? { apiKey: editingLlmApiKey || editingLlmOption.apiKey || '' }
+          : {},
+        capabilities: normalizeLlmCapabilities(
+          editingLlmOption.capabilities,
+        ),
+        inputTokenLimit:
+          editingLlmOption.inputTokenLimit || 131_072,
+        outputTokenLimit:
+          editingLlmOption.outputTokenLimit || 16_384,
+        systemPrompt: editingLlmOption.systemPrompt || '',
+        mcpConfig: editingLlmOption.mcpConfig || '',
+        mcpServerId: editingLlmOption.mcpServerId || '',
+        allowedTools: editingLlmOption.allowedTools || [],
+        skillArchiveKey: editingLlmOption.skillArchiveKey,
+        credentialConfigured: Boolean(
+          editingLlmOption.id
+          && editingLlmOption.credentialConfigured
+        ),
+        toolConnectionConfigured: Boolean(
+          editingLlmOption.id
+          && editingLlmOption.toolConnectionConfigured
+        ),
+      }
+    : undefined;
+  const llmCredentialPending = Boolean(
+    isLlmModalOpen
+    && editingLlmOption?.credentialConfigured
+    && editingLlmOption.id
+    && form.id
+    && !editingLlmOption.apiKey
+    && editingLlmApiKey === null,
+  );
+  const llmModalDraftScope = `${form.id || id || 'new'}:${
+    editingLlmOptionIndex === null
+      ? 'add'
+      : `edit:${editingLlmOption?.id || editingLlmOptionIndex}`
+  }`;
+  const isProjectSetupIncomplete = !isNew
+    && !challengeShareReady;
+  const isRuntimeBuilding = !isNew
+    && form.imageStatus === 'BUILDING';
 
   const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
     { id: 'info',      label: 'Details',    icon: <Code2 size={15}/> },
     { id: 'testcases', label: 'Test Cases', icon: <FlaskConical size={15}/> },
     { id: 'files',     label: 'Starter Files', icon: <FileSearch size={15}/> },
     { id: 'candidates', label: 'Candidates', icon: <UserPlus size={15}/> },
-    { id: 'recordings', label: 'Recordings', icon: <Film size={15}/> },
-    { id: 'resources', label: 'Skills & MCP', icon: <BookOpenCheck size={15}/> },
+    { id: 'results',    label: 'Results', icon: <CheckCircle size={15}/> },
     { id: 'ai',         label: 'AI Settings', icon: <Bot size={15}/> },
+  ];
+  const candidateColumns: DataTableColumn<ProjectAccess>[] = [
+    {
+      id: 'email',
+      header: 'Email',
+      accessor: candidate => candidate.userEmail,
+      sortable: true,
+      mobilePrimary: true,
+      width: '22%',
+      cell: candidate => (
+        <span className="data-table-primary-text">
+          <strong title={candidate.userEmail}>{candidate.userEmail}</strong>
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Candidate status',
+      accessor: candidate => CANDIDATE_STATUS_LABELS[candidate.status],
+      sortable: false,
+      width: '13%',
+      cell: candidate => (
+        <span className={`ps-candidate-status ps-candidate-status--${candidate.status.toLowerCase().replace(/_/g, '-')}`}>
+          {CANDIDATE_STATUS_LABELS[candidate.status]}
+        </span>
+      ),
+    },
+    {
+      id: 'invitedAt',
+      header: 'Invited at',
+      accessor: candidate => Date.parse(candidate.invitedAt || candidate.grantedAt) || 0,
+      sortable: true,
+      width: '14%',
+      cell: candidate => (
+        <time className="ps-candidate-date" dateTime={candidate.invitedAt || candidate.grantedAt}>
+          {formatCandidateDate(candidate.invitedAt || candidate.grantedAt)}
+        </time>
+      ),
+    },
+    {
+      id: 'joinedAt',
+      header: 'Joined at',
+      accessor: candidate => candidate.joinedAt ? Date.parse(candidate.joinedAt) || 0 : 0,
+      sortable: true,
+      width: '14%',
+      cell: candidate => candidate.joinedAt
+        ? (
+          <time className="ps-candidate-date" dateTime={candidate.joinedAt}>
+            {formatCandidateDate(candidate.joinedAt)}
+          </time>
+        )
+        : <span className="ps-candidate-date">—</span>,
+    },
+    {
+      id: 'completedAt',
+      header: 'Completed at',
+      accessor: candidate => candidate.completedAt ? Date.parse(candidate.completedAt) || 0 : 0,
+      sortable: false,
+      width: '17%',
+      cell: candidate => candidate.completedAt
+        ? (
+          <time className="ps-candidate-date" dateTime={candidate.completedAt}>
+            {formatCandidateDate(candidate.completedAt)}
+          </time>
+        )
+        : <span className="ps-candidate-date">—</span>,
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      action: true,
+      align: 'end',
+      searchable: false,
+      width: '20%',
+      cell: candidate => (
+        <span className="data-table-actions ps-candidate-actions">
+          {candidate.status === 'LINK_UPDATE_REQUIRED' && (
+            <button
+              type="button"
+              onClick={() => void handleSendSecureLink(candidate.userEmail)}
+              className="ps-candidate-link-upgrade"
+              disabled={Boolean(resendingCandidateEmail) || inviting}
+              aria-label={`Send secure interview link to ${candidate.userEmail}`}
+            >
+              {resendingCandidateEmail === candidate.userEmail
+                ? <LoaderCircle className="ps-spin" size={14} />
+                : <RefreshCw size={14} />}
+              Send secure link
+            </button>
+          )}
+          {candidate.status === 'JOINED' && isCandidateSessionLive(candidate) && (
+            <button
+              type="button"
+              onClick={() => setActiveChatCandidate(candidate.userEmail)}
+              className="data-table-action ps-candidate-action"
+              title="Live chat and terminals"
+              aria-label={`Open live chat and terminals for ${candidate.userEmail}`}
+            >
+              <MessageCircle size={18} />
+            </button>
+          )}
+          {canViewCandidateSession(candidate) && (
+            <button
+              type="button"
+              onClick={() => void handleViewCandidate(candidate)}
+              className="data-table-action ps-candidate-action"
+              disabled={Boolean(resolvingViewerEmail)}
+              title="View candidate session"
+              aria-label={`View candidate session for ${candidate.userEmail}`}
+            >
+              {resolvingViewerEmail === candidate.userEmail
+                ? <LoaderCircle className="ps-spin" size={16} />
+                : <Eye size={18} />}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => handleRevokeAccess(candidate.userEmail)}
+            className="data-table-action data-table-action--danger ps-candidate-action"
+            title="Revoke access"
+            aria-label={`Revoke access for ${candidate.userEmail}`}
+          >
+            <Trash2 size={18} />
+          </button>
+        </span>
+      ),
+    },
+  ];
+  const resultColumns: DataTableColumn<ProjectAccess>[] = [
+    {
+      id: 'email',
+      header: 'Candidate',
+      accessor: candidate => candidate.userEmail,
+      sortable: true,
+      mobilePrimary: true,
+      width: '40%',
+      cell: candidate => (
+        <span className="data-table-primary-text">
+          <strong title={candidate.userEmail}>{candidate.userEmail}</strong>
+        </span>
+      ),
+    },
+    {
+      id: 'testsPassed',
+      header: 'Test cases passed',
+      accessor: candidate => candidate.lastSubmissionPassedTests ?? -1,
+      sortable: false,
+      width: '30%',
+      cell: candidate => candidate.lastSubmissionAt
+        ? (
+          <span>
+            <strong>{candidate.lastSubmissionPassedTests ?? 0}</strong>
+            {' / '}
+            {candidate.lastSubmissionTotalTests ?? 0}
+          </span>
+        )
+        : <span className="ps-candidate-date">Not submitted</span>,
+    },
+    {
+      id: 'timeTaken',
+      header: 'Time to last submission',
+      accessor: candidate =>
+        candidate.lastSubmissionElapsedSeconds ?? -1,
+      sortable: false,
+      width: '30%',
+      cell: candidate => (
+        <span className="ps-candidate-date">
+          {formatSubmissionElapsed(
+            candidate.lastSubmissionElapsedSeconds,
+          )}
+        </span>
+      ),
+    },
   ];
 
   return (
-    <div className="ps-page">
+    <>
+      {isRuntimeBuilding && (
+        <ProjectIndexingBlocker
+          projectName={form.name}
+          themeColor={branding.themeColor}
+        />
+      )}
+      <div
+        className="ps-page"
+        style={getTenantThemeStyle(branding.themeColor)}
+        aria-hidden={isRuntimeBuilding ? true : undefined}
+        inert={isRuntimeBuilding ? true : undefined}
+      >
       {/* Top bar */}
       <header className="ps-topbar">
-        <button className="ps-back-btn" onClick={() => navigate('/recruiter')}>
-          <ArrowLeft size={16} /> My Challenges
+        <button
+          className="ps-back-btn"
+          onClick={() => void handleBackToChallenges()}
+          disabled={leavingSettings}
+          aria-busy={leavingSettings}
+          aria-label={`Back to ${branding.companyName} challenges`}
+        >
+          <ArrowLeft size={16} />
+          <span className="ps-tenant-brand-mark">
+            {logoUrl && failedBrandLogoUrl !== logoUrl ? (
+              <img
+                src={logoUrl}
+                alt=""
+                aria-hidden="true"
+                onError={() => setFailedBrandLogoUrl(logoUrl)}
+              />
+            ) : (
+              <BrandLogo />
+            )}
+          </span>
+          <span className="ps-tenant-brand-name">
+            {branding.companyName}
+          </span>
         </button>
         <div className="ps-topbar-center">
           <Code2 size={16} className="ps-topbar-icon" />
           <span className="ps-topbar-name">{isNew ? 'New Challenge' : form.name}</span>
+          {form.id
+            && draftSaveState !== 'idle'
+            && (
+              draftSaveState === 'error' ? (
+                <button
+                  type="button"
+                  className="ps-draft-save-state ps-draft-save-state--error"
+                  onClick={retryDraftSave}
+                  aria-label="Retry saving this challenge draft"
+                >
+                  <RefreshCw size={13} />
+                  <span>Retry draft save</span>
+                </button>
+              ) : (
+                <span
+                  className={`ps-draft-save-state ps-draft-save-state--${draftSaveState}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {draftSaveState === 'saving' ? (
+                    <LoaderCircle className="ps-spin" size={13} />
+                  ) : (
+                    <CheckCircle size={13} />
+                  )}
+                  <span>
+                    {draftSaveState === 'saving'
+                      ? 'Saving draft…'
+                      : 'Draft saved'}
+                  </span>
+                </span>
+              )
+            )}
         </div>
-        <div className="ps-topbar-right" style={{ display: 'flex', justifyContent: 'flex-end' }}>
+        <div className="ps-topbar-right">
+          {!isNew && (
+            <RecruiterNotificationBell
+              dark
+              onOpenNotification={(notification) => {
+                if (notification.projectId !== form.id) return false;
+                setTab('candidates');
+                if (notification.kind === 'chat') {
+                  setViewingCandidate(null);
+                  setActiveChatCandidate(notification.candidateEmail);
+                }
+                return true;
+              }}
+            />
+          )}
         </div>
       </header>
+
+      {isProjectSetupIncomplete && projectSetupStatus && (
+        <section
+          className={`ps-indexing-progress-bar${
+            projectSetupStatus.failed
+              ? ' ps-indexing-progress-bar--error'
+              : ''
+          }`}
+          role="status"
+          aria-live="polite"
+          aria-label="Project setup status"
+        >
+          <span className="ps-indexing-progress-icon" aria-hidden="true">
+            {projectSetupStatus.failed ? (
+              <AlertTriangle size={19} />
+            ) : projectSetupStatus.busy ? (
+              <LoaderCircle className="ps-spin" size={19} />
+            ) : (
+              <Wrench size={19} />
+            )}
+          </span>
+          <span className="ps-indexing-progress-copy">
+            <strong>{form.name?.trim() || 'This challenge'}</strong>
+            <span>{projectSetupStatus.message}</span>
+          </span>
+          {form.indexingStatus === 'FAILED' && form.projectArchiveKey && (
+            <button
+              type="button"
+              className="ps-indexing-progress-action"
+              onClick={() => void handleRetryIndexing()}
+              disabled={retryingIndexing}
+              aria-busy={retryingIndexing}
+            >
+              {retryingIndexing
+                ? <LoaderCircle className="ps-spin" size={16} />
+                : <RefreshCw size={16} />}
+              {retryingIndexing ? 'Retrying…' : 'Retry indexing'}
+            </button>
+          )}
+          <span className="ps-indexing-progress-lock">
+            {projectSetupStatus.label}
+          </span>
+        </section>
+      )}
 
       {/* Tabs row — tabs on left, action button on right */}
       <div className="ps-tabs" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -686,45 +2284,63 @@ export default function ProjectSettings() {
               {t.id === 'testcases' && testCases.length > 0 && (
                 <span className="ps-tab-count">{testCases.length}</span>
               )}
-              {t.id === 'resources' && selectedResourceCount > 0 && (
-                <span className="ps-tab-count">{selectedResourceCount}</span>
-              )}
             </button>
           ))}
         </div>
         {(() => {
             const currentIdx = TABS.findIndex(t => t.id === activeTab);
             const isLastTab = currentIdx === TABS.length - 1;
-            const disablePublish = form.indexingStatus && form.indexingStatus !== 'COMPLETED' && form.indexingStatus !== 'NONE';
             return (
               <div style={{ display: 'flex', gap: '8px', paddingRight: '8px' }}>
                 <button
-                  className="ps-drawer-cancel"
+                  type="button"
+                  className={isLastTab ? 'ps-drawer-save' : 'ps-step-next'}
                   onClick={async () => {
                     if (!form.name?.trim()) { toast.error('Please enter a Challenge Name first'); return; }
-                    await handleSave(true);
-                    if (!isLastTab) setTab(TABS[currentIdx + 1].id);
+                    if (isLastTab) {
+                      await handleFinalSave();
+                    } else {
+                      await handleTabSwitch(TABS[currentIdx + 1].id);
+                    }
                   }}
                   disabled={saving}
                   style={{ fontSize: 13, padding: '7px 20px' }}
                 >
-                  {saving ? 'Saving…' : (isLastTab ? 'Save Draft' : 'Next →')}
+                  {saving
+                    ? 'Saving…'
+                    : isLastTab
+                      ? finalSaveActionLabel
+                      : 'Next →'}
                 </button>
-                <button
-                  className="ps-drawer-save"
-                  onClick={handleToggleActivation}
-                  disabled={saving || disablePublish}
-                  style={{ fontSize: 13, padding: '7px 20px', opacity: disablePublish ? 0.6 : 1 }}
-                  title={disablePublish ? 'Please wait for codebase indexing to finish' : ''}
-                >
-                  {form.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
-                </button>
+                {isLastTab && (
+                  <button
+                    type="button"
+                    className={form.status === 'ACTIVE'
+                      ? 'ps-drawer-cancel ps-deactivate-btn'
+                      : 'ps-drawer-save'}
+                    onClick={handleToggleActivation}
+                    disabled={saving || (
+                      form.status !== 'ACTIVE'
+                      && !hasUsableCodeIndex
+                    )}
+                    title={form.status !== 'ACTIVE' && !hasUsableCodeIndex
+                      ? 'Available after code embeddings and indexing finish'
+                      : undefined}
+                    style={{ fontSize: 13, padding: '7px 20px' }}
+                  >
+                    {form.status === 'ACTIVE' ? 'Deactivate' : 'Activate'}
+                  </button>
+                )}
               </div>
             );
         })()}
       </div>
 
-      <div className="ps-body">
+      <div className={`ps-body${
+        activeTab === 'candidates' || activeTab === 'results'
+          ? ' ps-body--wide'
+          : ''
+      }`}>
 
         {/* ── INFO TAB ── */}
         {activeTab === 'info' && (
@@ -736,19 +2352,67 @@ export default function ProjectSettings() {
                   <h3 className="ps-settings-card-title" style={{ marginBottom: 16 }}>Basic Info</h3>
                   <div className="ps-field">
                     <label className="ps-label">Challenge Name <span className="ps-required">*</span></label>
-                    <input className="ps-input" placeholder="Fix the Memory Leak" value={form.name || ''} onChange={e => setForm({ ...form, name: e.target.value as any })} />
+                    <input className="ps-input" placeholder="Fix the Memory Leak" value={form.name || ''} onChange={e => setForm({ ...form, name: e.target.value })} />
                   </div>
                   <div className="ps-field" style={{ marginTop: 14 }}>
                     <label className="ps-label">Short Description</label>
-                    <textarea className="ps-input ad-textarea" rows={2} placeholder="One-line description for the challenge list" value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value as any })} />
+                    <textarea className="ps-input ad-textarea" rows={2} placeholder="One-line description for the challenge list" value={form.description || ''} onChange={e => setForm({ ...form, description: e.target.value })} />
                   </div>
                   <div className="ps-field" style={{ marginTop: 14 }}>
                     <label className="ps-label">README (Markdown)</label>
-                    <textarea className="ps-input ps-input--mono ad-textarea" rows={8} placeholder="## Challenge Title&#10;&#10;Describe the bug to fix..." value={form.readme || ''} onChange={e => setForm({ ...form, readme: e.target.value as any })} />
+                    <textarea className="ps-input ps-input--mono ad-textarea" rows={8} placeholder="## Challenge Title&#10;&#10;Describe the bug to fix..." value={form.readme || ''} onChange={e => setForm({ ...form, readme: e.target.value })} />
                   </div>
                   <div className="ps-field" style={{ marginTop: 14 }}>
-                    <label className="ps-label">Tags <span className="ps-optional">(comma separated)</span></label>
-                    <input className="ps-input" placeholder="Node.js, Memory, Performance" value={tagsStr} onChange={e => setTagsStr(e.target.value)} />
+                    <label className="ps-label">
+                      Tags <span className="ps-optional">(comma or Enter to add)</span>
+                    </label>
+                    <div className="ps-token-field">
+                      {tags.map(tag => (
+                        <span className="ps-token-chip" key={tag}>
+                          {tag}
+                          <button
+                            type="button"
+                            className="ps-token-remove"
+                            aria-label={`Remove ${tag} tag`}
+                            onClick={() => setTags(current =>
+                              current.filter(currentTag => currentTag !== tag)
+                            )}
+                          >
+                            <X size={13} />
+                          </button>
+                        </span>
+                      ))}
+                      <input
+                        className="ps-token-input"
+                        aria-label="Add challenge tag"
+                        placeholder={tags.length === 0
+                          ? 'Node.js, Memory, Performance'
+                          : 'Add another tag'}
+                        value={tagInput}
+                        onChange={event => {
+                          const segments = event.target.value.split(',');
+                          if (segments.length === 1) {
+                            setTagInput(event.target.value);
+                            return;
+                          }
+                          addTags(segments.slice(0, -1));
+                          setTagInput(segments.at(-1) ?? '');
+                        }}
+                        onBlur={commitTagInput}
+                        onKeyDown={event => {
+                          if (event.key === 'Enter' || event.key === ',') {
+                            event.preventDefault();
+                            commitTagInput();
+                          } else if (
+                            event.key === 'Backspace'
+                            && !tagInput
+                            && tags.length > 0
+                          ) {
+                            setTags(current => current.slice(0, -1));
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -762,7 +2426,7 @@ export default function ProjectSettings() {
                     <div className="ps-field ps-field--sm">
                       <label className="ps-label">Difficulty</label>
                       <div className="ps-select-wrap">
-                        <select className="ps-select" value={form.difficulty || 'MEDIUM'} onChange={e => setForm({ ...form, difficulty: e.target.value as any })}>
+                        <select className="ps-select" value={form.difficulty || 'MEDIUM'} onChange={e => setForm({ ...form, difficulty: e.target.value as Project['difficulty'] })}>
                           <option>EASY</option><option>MEDIUM</option><option>HARD</option>
                         </select>
                         <ChevronDown size={13} className="ps-select-icon" />
@@ -771,7 +2435,7 @@ export default function ProjectSettings() {
                     <div className="ps-field ps-field--sm">
                       <label className="ps-label">Category</label>
                       <div className="ps-select-wrap">
-                        <select className="ps-select" value={form.category || 'backend'} onChange={e => setForm({ ...form, category: e.target.value as any })}>
+                        <select className="ps-select" value={form.category || 'backend'} onChange={e => setForm({ ...form, category: e.target.value as Project['category'] })}>
                           <option value="backend">Backend</option>
                           <option value="frontend">Frontend</option>
                           <option value="fullstack">Fullstack</option>
@@ -803,15 +2467,18 @@ export default function ProjectSettings() {
                           <ChevronDown size={13} className="ps-select-icon" />
                         </div>
                         {form.languages && form.languages.length > 0 && (
-                          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                          <div className="ps-token-list">
                             {form.languages.map(lang => (
-                              <span key={lang} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 8px', background: '#e0f2fe', color: '#0284c7', borderRadius: 16, fontSize: 12, fontWeight: 600 }}>
+                              <span className="ps-token-chip" key={lang}>
                                 {lang}
-                                <X 
-                                  size={14} 
-                                  style={{ cursor: 'pointer' }} 
+                                <button
+                                  type="button"
+                                  className="ps-token-remove"
+                                  aria-label={`Remove ${lang} language`}
                                   onClick={() => setForm({ ...form, languages: form.languages?.filter(l => l !== lang) })}
-                                />
+                                >
+                                  <X size={13} />
+                                </button>
                               </span>
                             ))}
                           </div>
@@ -819,13 +2486,13 @@ export default function ProjectSettings() {
                       </div>
                       <div className="ps-field ps-field--sm">
                         <label className="ps-label">Est. Minutes</label>
-                        <input className="ps-input" type="number" value={form.estimatedMinutes || 45} onChange={e => setForm({ ...form, estimatedMinutes: +e.target.value as any })} />
+                        <input className="ps-input" type="number" value={form.estimatedMinutes || 45} onChange={e => setForm({ ...form, estimatedMinutes: +e.target.value })} />
                       </div>
                     </div>
 
                     <div className="ps-field" style={{ marginTop: 14 }}>
                       <label className="ps-label">Dockerfile Path</label>
-                      <input className="ps-input ps-input--mono" placeholder="Dockerfile (or path/to/Dockerfile)" value={form.dockerFilePath || ''} onChange={e => setForm({ ...form, dockerFilePath: e.target.value as any })} />
+                      <input className="ps-input ps-input--mono" placeholder="Dockerfile (or path/to/Dockerfile)" value={form.dockerFilePath || ''} onChange={e => setForm({ ...form, dockerFilePath: e.target.value })} />
                     </div>
                 </div>
               </div>
@@ -894,7 +2561,7 @@ export default function ProjectSettings() {
                   <div className="ps-drawer-body">
                     <div className="ps-field">
                       <label className="ps-label">Name <span className="ps-required">*</span></label>
-                      <input className="ps-input" placeholder="GET /health returns 200" value={editingTC.name} onChange={e => setEditingTC({ ...editingTC, name: e.target.value as any })} />
+                      <input className="ps-input" placeholder="GET /health returns 200" value={editingTC.name} onChange={e => setEditingTC({ ...editingTC, name: e.target.value })} />
                     </div>
                     <div className="ps-field">
                       <label className="ps-label">Type</label>
@@ -911,7 +2578,7 @@ export default function ProjectSettings() {
                         <div className="ps-field ps-field--sm">
                           <label className="ps-label">Method</label>
                           <div className="ps-select-wrap">
-                            <select className="ps-select" value={editingTC.method} onChange={e => setEditingTC({ ...editingTC, method: e.target.value as any })}>
+                            <select className="ps-select" value={editingTC.method} onChange={e => setEditingTC({ ...editingTC, method: e.target.value })}>
                               {['GET','POST','PUT','DELETE','PATCH'].map(m => <option key={m}>{m}</option>)}
                             </select>
                             <ChevronDown size={13} className="ps-select-icon"/>
@@ -919,7 +2586,7 @@ export default function ProjectSettings() {
                         </div>
                         <div className="ps-field ps-field--grow">
                           <label className="ps-label">Endpoint URL</label>
-                          <input className="ps-input" placeholder="http://localhost:3000/api/data" value={editingTC.endpoint} onChange={e => setEditingTC({ ...editingTC, endpoint: e.target.value as any })} />
+                          <input className="ps-input" placeholder="http://localhost:3000/api/data" value={editingTC.endpoint} onChange={e => setEditingTC({ ...editingTC, endpoint: e.target.value })} />
                         </div>
                       </div>
 
@@ -930,8 +2597,8 @@ export default function ProjectSettings() {
                         <>
                           <div className="ps-field">
                             <label className="ps-label">Payload Type</label>
-                            <div className="ps-select-wrap" style={{ width: '150px' }}>
-                              <select className="ps-select" value={editingTC.payloadType || 'json'} onChange={e => setEditingTC({ ...editingTC, payloadType: e.target.value as any })}>
+                            <div className="ps-select-wrap ps-field-control--fixed">
+                              <select className="ps-select" value={editingTC.payloadType || 'json'} onChange={e => setEditingTC({ ...editingTC, payloadType: e.target.value as NonNullable<TC['payloadType']> })}>
                                 <option value="json">JSON</option>
                                 <option value="string">String</option>
                               </select>
@@ -940,7 +2607,7 @@ export default function ProjectSettings() {
                           </div>
                           <div className="ps-field">
                             <label className="ps-label">Payload</label>
-                            <textarea className="ps-input" style={{ minHeight: '100px', resize: 'vertical' }} placeholder='{"key": "value"}' value={editingTC.payload || ''} onChange={e => setEditingTC({ ...editingTC, payload: e.target.value })} />
+                            <textarea className="ps-input ps-textarea ps-textarea--lg" placeholder='{"key": "value"}' value={editingTC.payload || ''} onChange={e => setEditingTC({ ...editingTC, payload: e.target.value })} />
                           </div>
                         </>
                       )}
@@ -949,7 +2616,7 @@ export default function ProjectSettings() {
                         <div className="ps-field ps-field--sm">
                           <label className="ps-label">Output Type</label>
                           <div className="ps-select-wrap">
-                            <select className="ps-select" value={editingTC.expectedOutputType || 'json'} onChange={e => setEditingTC({ ...editingTC, expectedOutputType: e.target.value as any })}>
+                            <select className="ps-select" value={editingTC.expectedOutputType || 'json'} onChange={e => setEditingTC({ ...editingTC, expectedOutputType: e.target.value as NonNullable<TC['expectedOutputType']> })}>
                               <option value="json">JSON</option>
                               <option value="string">String</option>
                             </select>
@@ -959,7 +2626,7 @@ export default function ProjectSettings() {
                         <div className="ps-field ps-field--sm">
                           <label className="ps-label">Match Type</label>
                           <div className="ps-select-wrap">
-                            <select className="ps-select" value={editingTC.expectedOutputMatchType || 'contains'} onChange={e => setEditingTC({ ...editingTC, expectedOutputMatchType: e.target.value as any })}>
+                            <select className="ps-select" value={editingTC.expectedOutputMatchType || 'contains'} onChange={e => setEditingTC({ ...editingTC, expectedOutputMatchType: e.target.value as NonNullable<TC['expectedOutputMatchType']> })}>
                               <option value="contains">Contains</option>
                               <option value="exact">Exact Match</option>
                             </select>
@@ -969,51 +2636,50 @@ export default function ProjectSettings() {
                       </div>
                       <div className="ps-field">
                         <label className="ps-label">Expected Output</label>
-                        <textarea className="ps-input" style={{ minHeight: '80px', resize: 'vertical' }} placeholder='{"success": true}' value={editingTC.expectedOutput || ''} onChange={e => setEditingTC({ ...editingTC, expectedOutput: e.target.value })} />
+                        <textarea className="ps-input ps-textarea" placeholder='{"success": true}' value={editingTC.expectedOutput || ''} onChange={e => setEditingTC({ ...editingTC, expectedOutput: e.target.value })} />
                       </div>
-                      <div className="ps-field ps-field--sm" style={{ width: '150px' }}>
+                      <div className="ps-field ps-field--sm ps-field-control--fixed">
                         <label className="ps-label">Expected Status</label>
-                        <input className="ps-input" type="number" value={editingTC.expectedStatus} onChange={e => setEditingTC({ ...editingTC, expectedStatus: +e.target.value as any })} />
+                        <input className="ps-input" type="number" value={editingTC.expectedStatus} onChange={e => setEditingTC({ ...editingTC, expectedStatus: +e.target.value })} />
                       </div>
                     </>)}
                     {editingTC.type === 'command' && (<>
                       <div className="ps-field">
                         <label className="ps-label">Command</label>
-                        <input className="ps-input ps-input--mono" placeholder="node test/memory.js" value={editingTC.command} onChange={e => setEditingTC({ ...editingTC, command: e.target.value as any })} />
+                        <input className="ps-input ps-input--mono" placeholder="node test/memory.js" value={editingTC.command} onChange={e => setEditingTC({ ...editingTC, command: e.target.value })} />
                         <p className="ps-hint">Runs inside /workspace in Docker container</p>
                       </div>
                       <div className="ps-field-row">
                         <div className="ps-field ps-field--sm">
                           <label className="ps-label">Expected Exit Code</label>
-                          <input className="ps-input" type="number" value={editingTC.expectedExitCode} onChange={e => setEditingTC({ ...editingTC, expectedExitCode: +e.target.value as any })} />
+                          <input className="ps-input" type="number" value={editingTC.expectedExitCode} onChange={e => setEditingTC({ ...editingTC, expectedExitCode: +e.target.value })} />
                         </div>
                         <div className="ps-field ps-field--grow">
                           <label className="ps-label">Output Contains <span className="ps-optional">(optional)</span></label>
-                          <input className="ps-input" placeholder="PASS" value={editingTC.expectedBodyContains} onChange={e => setEditingTC({ ...editingTC, expectedBodyContains: e.target.value as any })} />
+                          <input className="ps-input" placeholder="PASS" value={editingTC.expectedBodyContains} onChange={e => setEditingTC({ ...editingTC, expectedBodyContains: e.target.value })} />
                         </div>
                       </div>
                     </>)}
                     {editingTC.type === 'file_exists' && (
                       <div className="ps-field">
                         <label className="ps-label">File Path</label>
-                        <input className="ps-input ps-input--mono" placeholder="src/server.js" value={editingTC.path} onChange={e => setEditingTC({ ...editingTC, path: e.target.value as any })} />
+                        <input className="ps-input ps-input--mono" placeholder="src/server.js" value={editingTC.path} onChange={e => setEditingTC({ ...editingTC, path: e.target.value })} />
                         <p className="ps-hint">Relative to /workspace in the container</p>
                       </div>
                     )}
                     <div className="ps-field-row">
                       <div className="ps-field ps-field--sm">
                         <label className="ps-label">Timeout (seconds)</label>
-                        <input className="ps-input" type="number" value={editingTC.timeoutSeconds} onChange={e => setEditingTC({ ...editingTC, timeoutSeconds: +e.target.value as any })} />
+                        <input className="ps-input" type="number" value={editingTC.timeoutSeconds} onChange={e => setEditingTC({ ...editingTC, timeoutSeconds: +e.target.value })} />
                       </div>
                       <div className="ps-field ps-field--grow">
                         <label className="ps-label">Visibility</label>
-                        <div style={{ display: 'flex', alignItems: 'center', height: '38px' }}>
-                          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '14px', color: '#fff' }}>
+                        <div className="ps-visibility-control">
+                          <label>
                             <input 
                               type="checkbox" 
                               checked={editingTC.isPublic !== false} 
-                              onChange={e => setEditingTC({ ...editingTC, isPublic: e.target.checked })} 
-                              style={{ width: '16px', height: '16px', accentColor: '#7ec8e3', cursor: 'pointer' }}
+                              onChange={e => setEditingTC({ ...editingTC, isPublic: e.target.checked })}
                             />
                             {editingTC.isPublic !== false ? 'Public (Visible to candidates)' : 'Private (Hidden from candidates)'}
                           </label>
@@ -1045,8 +2711,9 @@ export default function ProjectSettings() {
                 <label className="ps-add-btn" style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Plus size={14}/> Upload Folder
                   <input
+                    key={directoryInputKey}
                     type="file"
-                    {...{ webkitdirectory: "true", directory: "true" } as any}
+                    {...DIRECTORY_INPUT_PROPS}
                     multiple
                     style={{ display: 'none' }}
                     onChange={async (e) => {
@@ -1056,11 +2723,18 @@ export default function ProjectSettings() {
                       try {
                         const zip = new JSZip();
                         let fileCount = 0;
+                        let skippedFileCount = 0;
                         for (let i = 0; i < fileList.length; i++) {
                           const file = fileList[i];
-                          if (file.webkitRelativePath.includes('node_modules') || file.webkitRelativePath.includes('.git/')) continue;
-                          const pathParts = file.webkitRelativePath.split('/');
-                          pathParts.shift(); // remove root folder name
+                          const relativePath = file.webkitRelativePath || file.name;
+                          if (!isUploadableProjectFile(relativePath)) {
+                            skippedFileCount++;
+                            continue;
+                          }
+                          const pathParts = relativePath.split('/').filter(Boolean);
+                          if (pathParts.length > 1) {
+                            pathParts.shift(); // remove root folder name
+                          }
                           const path = pathParts.join('/');
                           if (path) {
                             zip.file(path, file);
@@ -1074,7 +2748,14 @@ export default function ProjectSettings() {
                         }
 
                         const zipBlob = await zip.generateAsync({ type: 'blob' });
-                        toast.loading('Uploading to S3...', { id: 'upload' });
+                        if (zipBlob.size > MAX_PROJECT_ARCHIVE_BYTES) {
+                          toast.error(
+                            'The source archive is larger than 100 MB after generated and dependency folders were removed.',
+                            { id: 'upload' },
+                          );
+                          return;
+                        }
+                        toast.loading('Uploading starter files…', { id: 'upload' });
                         
                         let targetId = form.id;
                         if (!targetId) {
@@ -1082,23 +2763,33 @@ export default function ProjectSettings() {
                             toast.error('Please enter a Challenge Name on the Details tab and click Create first.', { id: 'upload' });
                             return;
                           }
-                          // Auto-save the project to create it in the database
-                          const payload = {
-                            ...form,
-                            tags: tagsStr.split(',').map(s => s.trim()).filter(Boolean),
-                            testCases: Object.fromEntries(testCases.map(t => [t.id, t])),
-                          };
-                          const updated = await recruiterService.createProject(payload);
-                          setForm(updated);
-                          targetId = updated.id;
+                          const createdDraftId =
+                            await createDraftIdentity();
+                          if (!createdDraftId) return;
+                          targetId = createdDraftId;
                         }
                         
-                        await recruiterService.uploadProjectFiles(targetId, zipBlob);
+                        const key = await recruiterService.uploadProjectFiles(targetId, zipBlob);
+                        setForm(current => ({
+                          ...current,
+                          id: targetId,
+                          projectArchiveKey: key,
+                          indexingStatus: 'IN_PROGRESS',
+                          indexedChunkCount: 0,
+                          imageStatus: 'NONE',
+                        }));
                         
-                        toast.success(`Uploaded ${fileCount} files successfully`, { id: 'upload' });
+                        toast.success(
+                          `Uploaded ${fileCount} source files${skippedFileCount > 0 ? `; skipped ${skippedFileCount} generated or dependency files` : ''}. Code indexing started; Docker will be prepared on the final Save.`,
+                          { id: 'upload' },
+                        );
                         try {
-                          const tree = await recruiterService.getProjectFileTree(targetId);
-                          setFileTree(tree || []);
+                          const tree = await recruiterService.getProjectFileTree(
+                            targetId,
+                            { page: 0, size: 100 },
+                          );
+                          setFileTree(tree.items);
+                          setFileTreePage(tree);
                         } catch (e) {
                           console.error('Failed to refresh tree', e);
                         }
@@ -1108,30 +2799,170 @@ export default function ProjectSettings() {
                         if (isNew) {
                           navigate(`/recruiter/projects/${targetId}/settings`, { replace: true });
                         }
-                      } catch (err) {
-                        console.error('Upload failed', err);
-                        toast.error('Failed to upload folder', { id: 'upload' });
+                      } catch (error) {
+                        console.error('Upload failed', error);
+                        toast.error(
+                          getApiErrorMessage(
+                            error,
+                            'Failed to upload starter files.',
+                          ),
+                          { id: 'upload' },
+                        );
+                      } finally {
+                        setDirectoryInputKey((current) => current + 1);
                       }
-                      e.target.value = '';
                     }}
                   />
                 </label>
               </div>
             </div>
+            <section className="ps-settings-card ps-environment-card">
+              <div className="ps-settings-card-header">
+                <div className="ps-environment-heading">
+                  <span className="ps-environment-icon" aria-hidden="true">
+                    <ShieldCheck size={18} />
+                  </span>
+                  <div>
+                    <h3 className="ps-settings-card-title">Container Environment</h3>
+                    <p className="ps-settings-card-sub">
+                      Paste dotenv content using one <code>KEY=VALUE</code> entry per line.
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`ps-environment-status${
+                    (
+                      environmentDirty
+                        ? environmentDraft.trim().length > 0
+                        : form.environmentConfigured
+                    )
+                      ? ' ps-environment-status--configured'
+                      : ''
+                  }`}
+                >
+                  {environmentDirty
+                    ? (
+                        environmentDraft.trim().length > 0
+                          ? 'Ready to save'
+                          : 'Will be removed'
+                      )
+                    : (form.environmentConfigured ? 'Configured' : 'Not configured')}
+                </span>
+              </div>
+
+              <div className="ps-environment-input-wrap">
+                <textarea
+                  id="project-environment"
+                  className={`ps-input ps-input--mono ps-environment-textarea${
+                    showEnvironmentValues ? '' : ' ps-environment-textarea--masked'
+                  }`}
+                  rows={8}
+                  value={environmentDraft}
+                  onChange={(event) => {
+                    setEnvironmentDraft(event.target.value);
+                    setEnvironmentDirty(true);
+                  }}
+                  placeholder={
+                    form.environmentConfigured && !environmentDirty
+                      ? 'Environment is configured. Paste new dotenv content here to replace it.'
+                      : 'DATABASE_URL=mongodb://…\nAPI_TOKEN=…\nFEATURE_FLAG=true'
+                  }
+                  aria-label="Challenge container environment"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                />
+                <button
+                  type="button"
+                  className="ps-environment-visibility"
+                  onClick={() => setShowEnvironmentValues(current => !current)}
+                  aria-label={showEnvironmentValues ? 'Hide environment values' : 'Show environment values'}
+                  title={showEnvironmentValues ? 'Hide values' : 'Show values'}
+                >
+                  {showEnvironmentValues ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+
+              <div className="ps-environment-footer">
+                <p>
+                  Values are encrypted at rest, excluded from uploaded files and image
+                  layers, and injected when each candidate container starts. Candidate
+                  APIs never return them.
+                </p>
+                <div className="ps-environment-actions">
+                  {environmentDirty && (
+                    <button
+                      type="button"
+                      className="ps-environment-secondary"
+                      onClick={() => {
+                        setEnvironmentDraft('');
+                        setEnvironmentDirty(false);
+                        setShowEnvironmentValues(false);
+                      }}
+                    >
+                      Discard changes
+                    </button>
+                  )}
+                  {(form.environmentConfigured || environmentDraft.trim()) && (
+                    <button
+                      type="button"
+                      className="ps-environment-remove"
+                      onClick={() => {
+                        setEnvironmentDraft('');
+                        setEnvironmentDirty(true);
+                        setShowEnvironmentValues(false);
+                      }}
+                    >
+                      Remove on Save
+                    </button>
+                  )}
+                </div>
+              </div>
+            </section>
             <div className="ad-file-list">
               {fileTree.length > 0 && (
                 <SimpleFileExplorer 
                   paths={fileTree} 
                   projectId={form.id || id || ""} 
+                  totalFiles={fileTreePage.totalElements}
+                  hasMore={!fileTreePage.last}
+                  loadingMore={moreFilesLoading}
+                  onLoadMore={() => void loadMoreProjectFiles()}
+                  onChanged={() => setForm(current => ({
+                    ...current,
+                    indexingStatus: 'IN_PROGRESS',
+                    imageStatus: 'NONE',
+                  }))}
                   onDelete={async (deletedPaths) => { 
                     try {
                       for (const dp of deletedPaths) {
                         await recruiterService.deleteProjectFile(form.id || id || "", dp);
                       }
-                      setFileTree(prev => prev.filter(p => !deletedPaths.includes(p))); 
-                      toast.success('Files deleted and synced!');
-                    } catch (e) {
-                      toast.error('Failed to sync file delete.');
+                      setFileTree(prev => prev.filter(p => !deletedPaths.includes(p)));
+                      setFileTreePage(current => {
+                        const totalElements = Math.max(
+                          0,
+                          current.totalElements - deletedPaths.length,
+                        );
+                        const totalPages = totalElements === 0
+                          ? 0
+                          : Math.ceil(totalElements / current.size);
+                        return {
+                          ...current,
+                          totalElements,
+                          totalPages,
+                          last: totalPages === 0
+                            || current.page >= totalPages - 1,
+                        };
+                      });
+                      setForm(current => ({
+                        ...current,
+                        indexingStatus: 'IN_PROGRESS',
+                        imageStatus: 'NONE',
+                      }));
+                      toast.success('Files deleted from the challenge and code index. Use final Save to prepare the runtime.');
+                    } catch {
+                      toast.error('Failed to delete the selected files.');
                     }
                   }} 
                 />
@@ -1161,347 +2992,149 @@ export default function ProjectSettings() {
             {isNew ? (
               <div className="ps-empty">
                 <UserPlus size={36} className="ps-empty-icon"/>
-                <p className="ps-empty-title">Save Project First</p>
-                <p className="ps-empty-sub">You need to save the project before you can invite candidates.</p>
+                <p className="ps-empty-title">Save Challenge First</p>
+                <p className="ps-empty-sub">You need to save the challenge before you can invite candidates.</p>
               </div>
             ) : (
               <>
-                {/* ── Email input + stage button ── */}
-                <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+                <form
+                  className="ps-candidate-invite-form"
+                  onSubmit={event => {
+                    event.preventDefault();
+                    void handleInviteCandidate();
+                  }}
+                >
                   <input
+                    type="email"
                     className="ps-input"
-                    style={{ flex: 1 }}
+                    aria-label="Candidate email"
+                    autoComplete="email"
                     placeholder="candidate@example.com"
                     value={inviteEmail}
                     onChange={e => setInviteEmail(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addToPending(); } }}
-                    disabled={inviting}
+                    disabled={inviting || !challengeShareReady}
                   />
                   <button
-                    onClick={addToPending}
-                    disabled={inviting || !inviteEmail.trim()}
-                    style={{
-                      display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      width: 40, height: 40, borderRadius: 8,
-                      border: '1.5px solid #e5e7eb',
-                      background: '#fff', cursor: 'pointer',
-                      color: '#374151', flexShrink: 0,
-                      opacity: !inviteEmail.trim() ? 0.4 : 1,
-                      transition: 'all 0.15s',
-                    }}
-                    title="Add email to invite list"
+                    type="submit"
+                    className="ps-candidate-invite-btn"
+                    disabled={inviting || !inviteEmail.trim() || !challengeShareReady}
+                    title={challengeShareReady
+                      ? 'Invite candidate'
+                      : 'Project setup must finish before inviting candidates'}
+                    aria-label={inviting ? 'Inviting candidate' : 'Invite candidate'}
+                    aria-busy={inviting}
                   >
-                    <Plus size={18} />
+                    {inviting
+                      ? <LoaderCircle className="ps-spin" size={18} />
+                      : <Plus size={18} />}
                   </button>
-                </div>
+                </form>
 
-                {/* ── Staged emails list + Invite All ── */}
-                {pendingEmails.length > 0 && (
-                  <div style={{
-                    background: '#f9fafb', border: '1px solid #e5e7eb',
-                    borderRadius: 10, marginBottom: 16, overflow: 'hidden',
-                  }}>
-                    <div style={{
-                      padding: '10px 14px 8px',
-                      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                      borderBottom: '1px solid #e5e7eb',
-                    }}>
-                      <span style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>
-                        {pendingEmails.length} email{pendingEmails.length > 1 ? 's' : ''} queued
-                      </span>
-                      <button
-                        onClick={handleInviteAll}
-                        disabled={inviting}
-                        style={{
-                          display: 'flex', alignItems: 'center', gap: 6,
-                          padding: '7px 18px', borderRadius: 7, border: 'none',
-                          background: '#f97316', color: '#fff',
-                          fontSize: 13, fontWeight: 700, cursor: 'pointer',
-                          opacity: inviting ? 0.7 : 1, transition: 'opacity 0.15s',
-                        }}
-                      >
-                        <UserPlus size={15} />
-                        {inviting ? 'Inviting...' : 'Invite All'}
-                      </button>
-                    </div>
-                    {pendingEmails.map((email, idx) => (
-                      <div
-                        key={email}
-                        style={{
-                          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                          padding: '9px 14px',
-                          borderBottom: idx < pendingEmails.length - 1 ? '1px solid #f3f4f6' : 'none',
-                          background: '#fff',
-                        }}
-                      >
-                        <span style={{ fontSize: 13, color: '#374151' }}>{email}</span>
-                        <button
-                          onClick={() => setPendingEmails(prev => prev.filter(e => e !== email))}
-                          style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af', display: 'flex', padding: 4 }}
-                          title="Remove"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    ))}
+                {candidatesError && (
+                  <div className="ps-candidate-error" role="alert">
+                    <span>{candidatesError}</span>
+                    <button
+                      type="button"
+                      onClick={() => form.id && void loadCandidates(form.id)}
+                      disabled={candidatesLoading}
+                    >
+                      <RefreshCw size={14} />
+                      Retry
+                    </button>
                   </div>
                 )}
 
-                <div className="ps-candidates-list">
-                  {candidates.filter(c => c.active !== false).length === 0 ? (
-                    <div className="ps-empty" style={{ background: 'transparent' }}>
-                      <p className="ps-empty-sub">No candidates invited yet.</p>
-                    </div>
-                  ) : (
-                    <table className="ps-table" style={{ width: '100%', textAlign: 'left', borderCollapse: 'collapse' }}>
-                      <thead>
-                        <tr style={{ borderBottom: '1px solid #e5e7eb' }}>
-                          <th style={{ padding: '12px 8px', color: '#6b7280', fontWeight: 500 }}>Email</th>
-                          <th style={{ padding: '12px 8px', color: '#6b7280', fontWeight: 500 }}>Status</th>
-                          <th style={{ padding: '12px 8px', color: '#6b7280', fontWeight: 500 }}>Invited At</th>
-                          <th style={{ padding: '12px 8px', color: '#6b7280', fontWeight: 500 }}>Started At</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {candidates.filter(c => c.active !== false).map(c => (
-                          <tr key={c.id} style={{ borderBottom: '1px solid #f3f4f6' }}>
-                            <td style={{ padding: '12px 8px' }}>{c.userEmail}</td>
-                            <td style={{ padding: '12px 8px' }}>
-                              {c.startedAt ? (
-                                <span style={{ color: '#059669', fontSize: '12px', fontWeight: 600, background: '#d1fae5', padding: '2px 8px', borderRadius: '12px' }}>Started</span>
-                              ) : c.otpVerified ? (
-                                <span style={{ color: '#d97706', fontSize: '12px', fontWeight: 600, background: '#fef3c7', padding: '2px 8px', borderRadius: '12px' }}>Verified</span>
-                              ) : (
-                                <span style={{ color: '#4b5563', fontSize: '12px', fontWeight: 600, background: '#e5e7eb', padding: '2px 8px', borderRadius: '12px' }}>Invited</span>
-                              )}
-                            </td>
-                            <td style={{ padding: '12px 8px', fontSize: '13px', color: '#6b7280' }}>{new Date(c.grantedAt).toLocaleString()}</td>
-                            <td style={{ padding: '12px 8px', fontSize: '13px', color: '#6b7280' }}>{c.startedAt ? new Date(c.startedAt).toLocaleString() : '-'}</td>
-                            <td style={{ padding: '12px 8px', textAlign: 'right' }}>
-                              <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
-                                {c.active !== false && c.otpVerified && (
-                                  <>
-                                    <button 
-                                      onClick={() => setActiveChatCandidate(c.userEmail)}
-                                      className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
-                                      title="Live Chat & Terminals"
-                                    >
-                                      <MessageCircle size={18} />
-                                    </button>
-                                    <button 
-                                      onClick={() => setViewingCandidate(c.userEmail)}
-                                      className="p-1 text-gray-500 hover:text-blue-600 transition-colors"
-                                      title="View Screen Recording"
-                                    >
-                                      <Eye size={18} />
-                                    </button>
-                                  </>
-                                )}
-                                {c.active !== false && (
-                                  <button 
-                                    onClick={() => handleRevokeAccess(c.userEmail)}
-                                    className="p-1 text-gray-500 hover:text-red-600 transition-colors"
-                                    title="Revoke Access"
-                                  >
-                                    <Trash2 size={18} />
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
+                <div className="ps-candidates-list" aria-live="polite">
+                  <DataTable
+                    ariaLabel="Invited candidates"
+                    className="data-table--candidates"
+                    columns={candidateColumns}
+                    data={candidates}
+                    getRowId={candidate => candidate.id}
+                    loading={candidatesLoading && candidates.length === 0}
+                    loadingLabel="Loading candidate statuses…"
+                    searchPlaceholder="Search candidates"
+                    defaultSort={{ columnId: 'invitedAt', direction: 'desc' }}
+                    initialPageSize={candidateTable.request.size}
+                    serverPagination={candidateTable.controls.forPage(
+                      candidatesPage.totalElements,
+                      candidatesPage.totalPages,
+                    )}
+                    emptyState={{
+                      icon: <UserPlus size={32} />,
+                      title: 'No candidates invited yet',
+                      description: 'Enter an email address above to send the first secure invitation.',
+                    }}
+                  />
                 </div>
               </>
             )}
           </div>
         )}
 
-        {/* ── RECORDINGS TAB ── */}
-        {activeTab === 'recordings' && (
+        {activeTab === 'results' && (
           <div className="ps-section">
             <div className="ps-section-header">
               <div>
-                <h2 className="ps-section-title">Video Recordings</h2>
-                <p className="ps-section-sub">View screen recordings of candidates who have completed their tests.</p>
-              </div>
-            </div>
-
-            {!id ? (
-              <div className="ps-empty">
-                <Film size={36} className="ps-empty-icon"/>
-                <p className="ps-empty-title">Save Project First</p>
-              </div>
-            ) : (
-              <div style={{ display: 'flex', gap: 24, minHeight: 500 }}>
-                {/* Left: Candidates List */}
-                <div style={{ width: 280, borderRight: '1px solid #e5e7eb', paddingRight: 16 }}>
-                  <h3 style={{ fontSize: 14, fontWeight: 600, color: '#374151', marginBottom: 12 }}>Past Candidates</h3>
-                  {recordingCandidates.length === 0 ? (
-                    <div style={{ padding: 12, color: '#6b7280', fontSize: 13, background: '#f3f4f6', borderRadius: 8 }}>
-                      No candidates have completed recordings yet.
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                      {recordingCandidates.map(email => (
-                        <div 
-                          key={email}
-                          onClick={() => handleSelectRecCandidate(email)}
-                          style={{ 
-                            padding: '10px 12px', 
-                            borderRadius: 8, 
-                            cursor: 'pointer',
-                            background: selectedRecCandidate === email ? '#e0f2fe' : '#f9fafb',
-                            border: `1px solid ${selectedRecCandidate === email ? '#bae6fd' : '#e5e7eb'}`,
-                            transition: 'all 0.2s',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between'
-                          }}
-                        >
-                          <span style={{ fontSize: 13, fontWeight: selectedRecCandidate === email ? 600 : 400, color: '#1f2937', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                            {email}
-                          </span>
-                          <ChevronRight size={16} color={selectedRecCandidate === email ? '#0284c7' : '#9ca3af'} />
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Right: Recordings / Video Player */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-                  {!selectedRecCandidate ? (
-                    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#9ca3af' }}>
-                      <Film size={48} style={{ marginBottom: 16, opacity: 0.5 }} />
-                      <p style={{ fontSize: 14 }}>Select a candidate to view their recordings</p>
-                    </div>
-                  ) : (
-                    <>
-                      <h3 style={{ fontSize: 16, fontWeight: 600, color: '#1f2937', marginBottom: 16 }}>
-                        Recordings for {selectedRecCandidate}
-                      </h3>
-                      
-                      {loadingRecordings ? (
-                        <div style={{ padding: 20, color: '#6b7280', fontSize: 13 }}>Loading recordings...</div>
-                      ) : candidateRecordings.length === 0 ? (
-                        <div style={{ padding: 20, color: '#6b7280', fontSize: 13, background: '#f3f4f6', borderRadius: 8 }}>
-                          No videos found for this candidate.
-                        </div>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                          {/* Video Player */}
-                          {selectedVideoUrl && (
-                            <div style={{ background: '#000', borderRadius: 12, overflow: 'hidden', height: 400, position: 'relative' }}>
-                              <video 
-                                src={selectedVideoUrl} 
-                                controls 
-                                autoPlay 
-                                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                              />
-                            </div>
-                          )}
-
-                          {/* Recordings List */}
-                          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-                            {candidateRecordings.map((rec, idx) => (
-                              <div 
-                                key={rec.id}
-                                onClick={() => handlePlayVideo(rec.s3ChunkKeys?.[0])}
-                                style={{
-                                  padding: '12px 16px',
-                                  background: '#fff',
-                                  border: '1px solid #e5e7eb',
-                                  borderRadius: 8,
-                                  cursor: 'pointer',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: 12,
-                                  boxShadow: '0 1px 2px rgba(0,0,0,0.05)',
-                                  transition: 'all 0.2s',
-                                  width: 250
-                                }}
-                                className="hover:border-blue-500 hover:shadow-md"
-                              >
-                                <PlayCircle size={24} color="#3b82f6" />
-                                <div>
-                                  <div style={{ fontSize: 13, fontWeight: 600, color: '#374151' }}>Session {idx + 1}</div>
-                                  <div style={{ fontSize: 11, color: '#6b7280' }}>
-                                    {new Date(rec.startedAt).toLocaleString()} • {Math.floor((rec.durationSeconds || 0) / 60)}m {(rec.durationSeconds || 0) % 60}s
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'resources' && (
-          <div className="ps-section">
-            <div className="ps-section-header">
-              <div>
-                <h2 className="ps-section-title">Project Skills & MCP Tools</h2>
+                <h2 className="ps-section-title">Results</h2>
                 <p className="ps-section-sub">
-                  Select reusable entries from your recruiter library for this project only.
+                  Latest test result for each candidate and the time from
+                  starting the test to their last submission.
                 </p>
               </div>
-              <span className="ps-resource-autosave">
-                <CheckCircle size={15} /> Saved automatically
-              </span>
             </div>
 
-            {!resourceProjectId && (
-              <div className="ps-resource-save-first">
-                Save this challenge before assigning shared skills or MCP tools.
+            {isNew ? (
+              <div className="ps-empty">
+                <CheckCircle size={36} className="ps-empty-icon" />
+                <p className="ps-empty-title">Save Challenge First</p>
+                <p className="ps-empty-sub">
+                  Candidate results are available after the challenge is saved.
+                </p>
               </div>
+            ) : (
+              <>
+                {candidatesError && (
+                  <div className="ps-candidate-error" role="alert">
+                    <span>{candidatesError}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        form.id && void loadCandidates(form.id)}
+                      disabled={candidatesLoading}
+                    >
+                      <RefreshCw size={14} />
+                      Retry
+                    </button>
+                  </div>
+                )}
+
+                <div className="ps-candidates-list" aria-live="polite">
+                  <DataTable
+                    ariaLabel="Candidate submission results"
+                    className="data-table--candidates"
+                    columns={resultColumns}
+                    data={candidates}
+                    getRowId={candidate => candidate.id}
+                    loading={candidatesLoading && candidates.length === 0}
+                    loadingLabel="Loading candidate results…"
+                    searchPlaceholder="Search candidates"
+                    defaultSort={{ columnId: 'email' }}
+                    initialPageSize={candidateTable.request.size}
+                    serverPagination={candidateTable.controls.forPage(
+                      candidatesPage.totalElements,
+                      candidatesPage.totalPages,
+                    )}
+                    emptyState={{
+                      icon: <CheckCircle size={32} />,
+                      title: 'No candidates yet',
+                      description:
+                        'Invite candidates to see their test results here.',
+                    }}
+                  />
+                </div>
+              </>
             )}
-
-            <div className="ps-resource-guidance">
-              <BookOpenCheck size={18} />
-              <p>
-                Library entries stay available to all your projects. Selecting or clearing an entry here
-                changes only <strong>{form.name || 'this challenge'}</strong>.
-              </p>
-            </div>
-
-            <div className="ps-resource-grid">
-              <ProjectResourceGroup
-                type="skill"
-                resources={resourceLibrary.skills}
-                selectedIds={selectedSkillIds}
-                disabled={!resourceProjectId}
-                onToggle={(resourceId) => {
-                  if (!recruiterId || !resourceProjectId) return;
-                  toggleProjectResource(recruiterId, resourceProjectId, 'skill', resourceId);
-                }}
-                onManage={() => navigate('/recruiter/skills')}
-              />
-              <ProjectResourceGroup
-                type="mcpTool"
-                resources={resourceLibrary.mcpTools}
-                selectedIds={selectedMcpToolIds}
-                disabled={!resourceProjectId}
-                onToggle={(resourceId) => {
-                  if (!recruiterId || !resourceProjectId) return;
-                  toggleProjectResource(recruiterId, resourceProjectId, 'mcpTool', resourceId);
-                }}
-                onManage={() => navigate('/recruiter/mcp-tools')}
-              />
-            </div>
-
-            <p className="ps-resource-security-note">
-              Catalog entries contain names and descriptions only. Configure skill ZIPs, MCP connection
-              JSON, credentials, and executable tool permissions in AI Settings.
-            </p>
           </div>
         )}
 
@@ -1510,9 +3143,19 @@ export default function ProjectSettings() {
             <div className="ps-section-header">
               <div>
                 <h2 className="ps-section-title">AI Model Settings</h2>
-                <p className="ps-section-sub">Manage LLM configurations for this project's AI Chat.</p>
+                <p className="ps-section-sub">
+                  Configure models, system prompts, skills, and MCP tools for this challenge&apos;s AI Chat.
+                </p>
               </div>
-              <button className="ps-add-btn" onClick={() => setIsLlmModalOpen(true)}>
+              <button
+                type="button"
+                className="ps-add-btn"
+                onClick={() => {
+                  setEditingLlmApiKey(null);
+                  setEditingLlmOptionIndex(null);
+                  setIsLlmModalOpen(true);
+                }}
+              >
                 <Plus size={14} /> Add Config
               </button>
             </div>
@@ -1522,7 +3165,7 @@ export default function ProjectSettings() {
                   <p className="ps-empty-sub">No AI configurations added yet. Click "Add Config" to create one.</p>
                 </div>
               ) : (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
+                <div className="ps-ai-config-grid">
                   {form.llmOptions.map((opt, idx) => (
                     <div key={opt.id || idx} style={{ border: '1px solid #e5e7eb', borderRadius: 8, padding: 16, background: '#fff' }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
@@ -1530,16 +3173,39 @@ export default function ProjectSettings() {
                           <Bot size={18} color="#3b82f6" />
                           <span style={{ fontWeight: 600, color: '#1f2937' }}>{opt.provider.toUpperCase()}</span>
                         </div>
-                        <button 
-                          onClick={() => {
-                            const newOpts = [...(form.llmOptions || [])];
-                            newOpts.splice(idx, 1);
-                            setForm({ ...form, llmOptions: newOpts });
-                          }}
-                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer' }}
-                        >
-                          <Trash2 size={16} />
-                        </button>
+                        <div className="ps-ai-config-actions">
+                          <button
+                            type="button"
+                            className="ps-ai-config-action"
+                            onClick={() => void handleEditLlmOption(idx)}
+                            disabled={loadingLlmCredentialId === opt.id}
+                            aria-label={`Edit ${opt.model} AI configuration`}
+                            title="Edit AI configuration"
+                          >
+                            {loadingLlmCredentialId === opt.id
+                              ? (
+                                  <LoaderCircle
+                                    size={16}
+                                    className="animate-spin"
+                                    aria-hidden="true"
+                                  />
+                                )
+                              : <Edit2 size={16} aria-hidden="true" />}
+                          </button>
+                          <button
+                            type="button"
+                            className="ps-ai-config-action ps-ai-config-action--danger"
+                            onClick={() => {
+                              const newOpts = [...(form.llmOptions || [])];
+                              newOpts.splice(idx, 1);
+                              setForm({ ...form, llmOptions: newOpts });
+                            }}
+                            aria-label={`Delete ${opt.model} AI configuration`}
+                            title="Delete AI configuration"
+                          >
+                            <Trash2 size={16} aria-hidden="true" />
+                          </button>
+                        </div>
                       </div>
                       <div style={{ fontSize: 13, color: '#4b5563', display: 'flex', flexDirection: 'column', gap: 6 }}>
                         <div><strong>Model:</strong> {opt.model}</div>
@@ -1547,19 +3213,19 @@ export default function ProjectSettings() {
                           <strong>Token allowance:</strong>{' '}
                           {(opt.inputTokenLimit || 131072).toLocaleString()} input
                           {' / '}
-                          {(opt.outputTokenLimit || opt.maxTokens || 4096).toLocaleString()} output
+                          {(opt.outputTokenLimit || 16384).toLocaleString()} output
                         </div>
                         <div>
-                          <strong>Capabilities:</strong>{' '}
-                          {(opt.capabilities || ['text']).join(', ')}
+                          <strong>Mode:</strong>{' '}
+                          {capabilityLabel(opt.capabilities)}
                         </div>
-                        {opt.capabilities?.includes('action') && (
+                        {normalizeLlmCapabilities(opt.capabilities)[0] === 'action' && (
                           <div>
                             <strong>Tools:</strong>{' '}
                             {opt.allowedTools?.join(', ') || 'None selected'}
                           </div>
                         )}
-                        {opt.skillS3Key && <div><strong>Skills:</strong> Configured</div>}
+                        {opt.skillArchiveKey && <div><strong>Skills:</strong> Configured</div>}
                         {opt.temperature !== undefined && <div><strong>Temperature:</strong> {opt.temperature}</div>}
                         {opt.systemPrompt && <div style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}><strong>Prompt:</strong> {opt.systemPrompt}</div>}
                       </div>
@@ -1573,43 +3239,77 @@ export default function ProjectSettings() {
       </div>
 
       <LlmConfigModal
-        key={form.id || id || 'new'}
-        isOpen={isLlmModalOpen}
-        draftScope={form.id || id || 'new'}
+        key={`${llmModalDraftScope}:${
+          editingLlmApiKey === null ? 'credential-pending' : 'credential-ready'
+        }`}
+        isOpen={isLlmModalOpen && !llmCredentialPending}
+        mode={editingLlmOption ? 'edit' : 'add'}
+        initialConfig={llmModalInitialConfig}
+        draftScope={llmModalDraftScope}
         canUploadSkills={Boolean(form.id) && !isNew}
-        onClose={() => setIsLlmModalOpen(false)}
+        onClose={() => {
+          setIsLlmModalOpen(false);
+          setEditingLlmOptionIndex(null);
+          setEditingLlmApiKey(null);
+        }}
         onSave={async (config) => {
-          let skillS3Key = config.skillS3Key;
+          let skillArchiveKey = config.skillArchiveKey;
           if (config.skillFile) {
             if (!form.id || isNew) {
               toast.error('Save the challenge before uploading a skills ZIP.');
-              throw new Error('Project must be saved before uploading skills');
+              throw new Error('Challenge must be saved before uploading skills');
             }
-            skillS3Key = await recruiterService.uploadSkillZip(
+            skillArchiveKey = await recruiterService.uploadSkillZip(
               form.id,
               config.skillFile,
             );
           }
+          const existingOption = editingLlmOptionIndex === null
+            ? undefined
+            : form.llmOptions?.[editingLlmOptionIndex];
           const newOpt = {
-            id: Math.random().toString(36).substr(2, 9),
+            id: existingOption?.id
+              || Math.random().toString(36).slice(2, 11),
             provider: config.provider,
             model: config.model,
             apiKey: config.credentials.apiKey,
-            temperature: 0.7,
+            temperature: existingOption?.temperature ?? 0.7,
             capabilities: config.capabilities,
             inputTokenLimit: config.inputTokenLimit,
             outputTokenLimit: config.outputTokenLimit,
-            maxTokens: config.outputTokenLimit,
+            systemPrompt: config.systemPrompt,
             mcpConfig: config.mcpConfig,
+            mcpServerId: config.mcpServerId,
             allowedTools: config.allowedTools,
-            skillS3Key,
+            skillArchiveKey,
+            credentialConfigured: Boolean(
+              config.credentials.apiKey?.trim()
+              || existingOption?.credentialConfigured
+            ),
+            toolConnectionConfigured: Boolean(
+              config.mcpServerId
+              ||
+              config.mcpConfig.trim()
+              || existingOption?.toolConnectionConfigured
+            ),
           };
           setForm(prev => ({
             ...prev,
-            llmOptions: [...(prev.llmOptions || []), newOpt]
+            llmOptions: editingLlmOptionIndex === null
+              ? [...(prev.llmOptions || []), newOpt]
+              : (prev.llmOptions || []).map((option, optionIndex) =>
+                  optionIndex === editingLlmOptionIndex
+                    ? newOpt
+                    : option),
           }));
           setIsLlmModalOpen(false);
-          toast.success("LLM Configuration added. Remember to save the project.");
+          setEditingLlmOptionIndex(null);
+          setEditingLlmApiKey(null);
+          toast.success(
+            `LLM configuration ${
+              existingOption ? 'updated' : 'added'
+            } in the challenge draft. Select ${finalSaveActionLabel} to apply the change.`,
+          );
         }}
       />
 
@@ -1617,7 +3317,13 @@ export default function ProjectSettings() {
         isOpen={!!viewingCandidate} 
         onClose={() => setViewingCandidate(null)} 
         projectId={form.id || ''} 
-        candidateEmail={viewingCandidate || ''} 
+        candidateEmail={viewingCandidate?.email || ''}
+        mode={viewingCandidate?.mode || 'live'}
+        commandApprovals={commandApprovals}
+        decidingSessionId={decidingCommandSessionId}
+        onCommandDecision={(sessionId, approved) => {
+          void handleCommandDecision(sessionId, approved);
+        }}
       />
 
       {activeChatCandidate && (
@@ -1625,8 +3331,15 @@ export default function ProjectSettings() {
           projectId={form.id || ''}
           candidateEmail={activeChatCandidate}
           onClose={() => setActiveChatCandidate(null)}
+          commandApprovals={commandApprovals}
+          decidingSessionId={decidingCommandSessionId}
+          onCommandDecision={(sessionId, approved) => {
+            void handleCommandDecision(sessionId, approved);
+          }}
         />
       )}
-    </div>
+
+      </div>
+    </>
   );
 }

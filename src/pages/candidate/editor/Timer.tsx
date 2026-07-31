@@ -1,23 +1,58 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Clock } from 'lucide-react';
 
-export const Timer: React.FC<{ initialRemainingSeconds?: number }> = ({ initialRemainingSeconds }) => {
-  const [remaining, setRemaining] = useState(Math.max(0, initialRemainingSeconds ?? 0));
+interface TimerProps {
+  initialRemainingSeconds?: number;
+  onExpire?: () => void;
+  onRemainingChange?: (remainingSeconds: number) => void;
+  paused?: boolean;
+}
+
+export const Timer: React.FC<TimerProps> = ({
+  initialRemainingSeconds,
+  onExpire,
+  onRemainingChange,
+  paused = false,
+}) => {
+  const initialRemaining = Math.max(0, initialRemainingSeconds ?? 0);
+  const [remaining, setRemaining] = useState(initialRemaining);
+  const remainingRef = useRef(initialRemaining);
+  const onExpireRef = useRef(onExpire);
+  const onRemainingChangeRef = useRef(onRemainingChange);
+  const expirationReportedRef = useRef(false);
 
   useEffect(() => {
-    if (initialRemainingSeconds === undefined) return;
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
+
+  useEffect(() => {
+    onRemainingChangeRef.current = onRemainingChange;
+  }, [onRemainingChange]);
+
+  useEffect(() => {
+    if (paused) return;
+    const deadlineMs = Date.now() + remainingRef.current * 1000;
+
+    const updateRemaining = () => {
+      const nextRemaining = Math.max(
+        0,
+        Math.ceil((deadlineMs - Date.now()) / 1000),
+      );
+      remainingRef.current = nextRemaining;
+      setRemaining(nextRemaining);
+      onRemainingChangeRef.current?.(nextRemaining);
+      if (nextRemaining === 0 && !expirationReportedRef.current) {
+        expirationReportedRef.current = true;
+        onExpireRef.current?.();
+      }
+    };
+
+    updateRemaining();
     const interval = window.setInterval(() => {
-      setRemaining(current => {
-        if (current <= 1) {
-          window.clearInterval(interval);
-          window.location.reload();
-          return 0;
-        }
-        return current - 1;
-      });
+      updateRemaining();
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [initialRemainingSeconds]);
+  }, [paused]);
 
   const hours = Math.floor(remaining / 3600);
   const minutes = Math.floor((remaining % 3600) / 60);

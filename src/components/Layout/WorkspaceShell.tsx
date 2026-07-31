@@ -1,7 +1,35 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { Bell, ChevronDown, LogOut, Menu, Pencil, UserRound, X } from 'lucide-react';
+import {
+  Building2,
+  ChevronDown,
+  LogOut,
+  Menu,
+  Palette,
+  Pencil,
+  Upload,
+  UserRound,
+  X,
+} from 'lucide-react';
 import { BrandLogo } from '../BrandLogo';
+import { RecruiterNotificationBell } from '../RecruiterNotificationBell';
+import {
+  getTenantThemeStyle,
+  normalizeTenantThemeColor,
+  TENANT_THEME_OPTIONS,
+} from '../../utils/tenantTheme';
+import {
+  readReloadDraft,
+  useReloadDraft,
+} from '../../hooks/useReloadDraft';
 
 export interface WorkspaceNavItem {
   id: string;
@@ -17,6 +45,20 @@ export interface WorkspaceNavSection {
   items: WorkspaceNavItem[];
 }
 
+export interface WorkspaceOrganizationSettings {
+  tenantAdminName?: string;
+  tenantAdminEmail?: string;
+  tenantAdminPhone?: string;
+  companyName: string;
+  logoUrl?: string;
+  themeColor: string;
+  onSave: (branding: {
+    companyName: string;
+    themeColor: string;
+    logo?: File;
+  }) => Promise<void>;
+}
+
 interface WorkspaceShellProps {
   eyebrow: string;
   title: string;
@@ -28,10 +70,24 @@ interface WorkspaceShellProps {
   onLogout: () => void;
   onUpdateProfile: (name: string) => Promise<void>;
   profileLabel: string;
+  brandName?: string;
+  brandLogoUrl?: string;
+  themeColor?: string;
   showNotifications?: boolean;
+  showTopbarUserName?: boolean;
+  organizationSettings?: WorkspaceOrganizationSettings;
+  organizationNavigationLabel?: string;
   topbarActions?: ReactNode;
   children: ReactNode;
 }
+
+type WorkspaceFormDraft = {
+  profileEditorOpen: boolean;
+  profileName: string;
+  organizationEditorOpen: boolean;
+  organizationName: string;
+  organizationThemeColor: string;
+};
 
 export function WorkspaceShell({
   eyebrow,
@@ -44,17 +100,86 @@ export function WorkspaceShell({
   onLogout,
   onUpdateProfile,
   profileLabel,
+  brandName = 'mutex',
+  brandLogoUrl,
+  themeColor,
   showNotifications = false,
+  showTopbarUserName = false,
+  organizationSettings,
+  organizationNavigationLabel,
   topbarActions,
   children,
 }: WorkspaceShellProps) {
+  const workspaceFormDraftKey = `mutex:workspace-form:${
+    userDetail || profileLabel
+  }`;
+  const [initialWorkspaceFormDraft] = useState(() => readReloadDraft<WorkspaceFormDraft>(
+    workspaceFormDraftKey,
+    {
+      profileEditorOpen: false,
+      profileName: userName,
+      organizationEditorOpen: false,
+      organizationName: '',
+      organizationThemeColor: '',
+    },
+  ));
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [profileEditorOpen, setProfileEditorOpen] = useState(false);
-  const [profileName, setProfileName] = useState(userName);
+  const [profileEditorOpen, setProfileEditorOpen] = useState(
+    initialWorkspaceFormDraft.profileEditorOpen,
+  );
+  const [profileName, setProfileName] = useState(
+    initialWorkspaceFormDraft.profileName,
+  );
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [organizationEditorOpen, setOrganizationEditorOpen] =
+    useState(initialWorkspaceFormDraft.organizationEditorOpen);
+  const [organizationName, setOrganizationName] = useState(
+    initialWorkspaceFormDraft.organizationName,
+  );
+  const [organizationThemeColor, setOrganizationThemeColor] =
+    useState(initialWorkspaceFormDraft.organizationThemeColor);
+  const [organizationLogo, setOrganizationLogo] =
+    useState<File | null>(null);
+  const [organizationSaving, setOrganizationSaving] = useState(false);
+  const [organizationError, setOrganizationError] = useState('');
+  const [failedBrandLogoUrl, setFailedBrandLogoUrl] = useState<string | null>(
+    null,
+  );
+  const persistedWorkspaceFormDraft = useMemo<WorkspaceFormDraft>(() => ({
+    profileEditorOpen,
+    profileName,
+    organizationEditorOpen,
+    organizationName,
+    organizationThemeColor,
+  }), [
+    organizationEditorOpen,
+    organizationName,
+    organizationThemeColor,
+    profileEditorOpen,
+    profileName,
+  ]);
+  useReloadDraft(workspaceFormDraftKey, persistedWorkspaceFormDraft);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const resolvedBrandName = brandName.trim() || 'mutex';
+  const showTenantLogo = Boolean(
+    brandLogoUrl && failedBrandLogoUrl !== brandLogoUrl,
+  );
+  const selectedOrganizationLogoUrl = useMemo(
+    () => organizationLogo
+      ? URL.createObjectURL(organizationLogo)
+      : undefined,
+    [organizationLogo],
+  );
+  const organizationLogoPreviewUrl = selectedOrganizationLogoUrl
+    ?? organizationSettings?.logoUrl;
+
+  useEffect(() => () => {
+    if (selectedOrganizationLogoUrl) {
+      URL.revokeObjectURL(selectedOrganizationLogoUrl);
+    }
+  }, [selectedOrganizationLogoUrl]);
 
   useEffect(() => {
     if (!accountMenuOpen) return;
@@ -85,6 +210,17 @@ export function WorkspaceShell({
     return () => document.removeEventListener('keydown', closeOnEscape);
   }, [profileEditorOpen, profileSaving]);
 
+  useEffect(() => {
+    if (!organizationEditorOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !organizationSaving) {
+        setOrganizationEditorOpen(false);
+      }
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [organizationEditorOpen, organizationSaving]);
+
   const navigate = (item: WorkspaceNavItem) => {
     item.onClick();
     setSidebarOpen(false);
@@ -95,6 +231,18 @@ export function WorkspaceShell({
     setProfileName(userName);
     setProfileError('');
     setProfileEditorOpen(true);
+  };
+
+  const openOrganizationEditor = () => {
+    if (!organizationSettings) return;
+    setAccountMenuOpen(false);
+    setOrganizationName(organizationSettings.companyName);
+    setOrganizationThemeColor(normalizeTenantThemeColor(
+      organizationSettings.themeColor,
+    ));
+    setOrganizationLogo(null);
+    setOrganizationError('');
+    setOrganizationEditorOpen(true);
   };
 
   const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
@@ -117,13 +265,52 @@ export function WorkspaceShell({
     }
   };
 
+  const saveOrganization = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    if (!organizationSettings) return;
+    const companyName = organizationName.trim();
+    if (!companyName) {
+      setOrganizationError('Enter the company name.');
+      return;
+    }
+    if (!organizationLogoPreviewUrl) {
+      setOrganizationError('Choose a company logo.');
+      return;
+    }
+
+    setOrganizationSaving(true);
+    setOrganizationError('');
+    try {
+      await organizationSettings.onSave({
+        companyName,
+        themeColor: normalizeTenantThemeColor(
+          organizationThemeColor,
+        ),
+        logo: organizationLogo || undefined,
+      });
+      setOrganizationEditorOpen(false);
+      setOrganizationLogo(null);
+    } catch {
+      setOrganizationError(
+        'Could not update organization branding. Please try again.',
+      );
+    } finally {
+      setOrganizationSaving(false);
+    }
+  };
+
   const signOut = () => {
     setAccountMenuOpen(false);
     onLogout();
   };
 
   return (
-    <div className="mw-shell">
+    <div
+      className="mw-shell"
+      style={themeColor ? getTenantThemeStyle(themeColor) : undefined}
+    >
       <button
         type="button"
         className={`mw-scrim${sidebarOpen ? ' mw-scrim--visible' : ''}`}
@@ -133,9 +320,29 @@ export function WorkspaceShell({
 
       <aside className={`mw-sidebar${sidebarOpen ? ' mw-sidebar--open' : ''}`}>
         <div className="mw-sidebar-head">
-          <button type="button" className="mw-brand" onClick={onBrandClick} aria-label="Mutex home">
-            <span className="mw-brand-mark"><BrandLogo /></span>
-            <span className="mw-brand-name">mutex</span>
+          <button
+            type="button"
+            className="mw-brand"
+            onClick={onBrandClick}
+            aria-label={`${resolvedBrandName} home`}
+          >
+            <span className="mw-brand-mark">
+              {brandLogoUrl && showTenantLogo ? (
+                <img
+                  src={brandLogoUrl}
+                  alt=""
+                  aria-hidden="true"
+                  className="mw-brand-image"
+                  draggable={false}
+                  onError={() => setFailedBrandLogoUrl(brandLogoUrl)}
+                />
+              ) : (
+                <BrandLogo />
+              )}
+            </span>
+            <span className="mw-brand-name" title={resolvedBrandName}>
+              {resolvedBrandName}
+            </span>
           </button>
           <button
             type="button"
@@ -169,6 +376,22 @@ export function WorkspaceShell({
               })}
             </div>
           ))}
+          {organizationSettings && organizationNavigationLabel && (
+            <div className="mw-nav-section">
+              <span className="mw-nav-label">Settings</span>
+              <button
+                type="button"
+                className="mw-nav-item"
+                onClick={() => {
+                  openOrganizationEditor();
+                  setSidebarOpen(false);
+                }}
+              >
+                <Palette size={17} />
+                <span>{organizationNavigationLabel}</span>
+              </button>
+            </div>
+          )}
         </nav>
 
         <div className="mw-sidebar-foot">
@@ -205,9 +428,7 @@ export function WorkspaceShell({
           <div className="mw-topbar-actions">
             {topbarActions}
             {showNotifications && (
-              <button type="button" className="mw-icon-button" aria-label="Notifications">
-                <Bell size={17} />
-              </button>
+              <RecruiterNotificationBell />
             )}
             <div className="mw-account" ref={accountMenuRef}>
               <button
@@ -219,6 +440,11 @@ export function WorkspaceShell({
                 onClick={() => setAccountMenuOpen((open) => !open)}
               >
                 <span className="mw-topbar-avatar" aria-hidden="true">{initials}</span>
+                {showTopbarUserName && (
+                  <span className="mw-account-trigger-name" title={userName}>
+                    {userName}
+                  </span>
+                )}
                 <ChevronDown size={14} className={`mw-account-chevron${accountMenuOpen ? ' mw-account-chevron--open' : ''}`} />
               </button>
 
@@ -313,6 +539,212 @@ export function WorkspaceShell({
                 </button>
                 <button type="submit" className="mw-profile-dialog-save" disabled={profileSaving || profileName.trim() === userName.trim()}>
                   {profileSaving ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {organizationEditorOpen && organizationSettings && (
+        <div
+          className="mw-profile-dialog-backdrop"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget
+              && !organizationSaving
+            ) {
+              setOrganizationEditorOpen(false);
+            }
+          }}
+        >
+          <section
+            className="mw-profile-dialog mw-organization-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="mw-organization-dialog-title"
+          >
+            <div className="mw-profile-dialog-head">
+              <div className="mw-profile-dialog-heading">
+                <span className="mw-profile-dialog-icon">
+                  <Building2 size={20} />
+                </span>
+                <div>
+                  <h2 id="mw-organization-dialog-title">
+                    Organization settings
+                  </h2>
+                  <p>Shared with every recruiter in this tenant.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="mw-profile-dialog-close"
+                aria-label="Close organization settings"
+                disabled={organizationSaving}
+                onClick={() => setOrganizationEditorOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={saveOrganization}>
+              <div className="mw-organization-fixed">
+                <span>
+                  <small>Tenant admin name</small>
+                  <strong>
+                    {organizationSettings.tenantAdminName || '—'}
+                  </strong>
+                </span>
+                <span>
+                  <small>Tenant admin email</small>
+                  <strong>
+                    {organizationSettings.tenantAdminEmail || '—'}
+                  </strong>
+                </span>
+                <span>
+                  <small>Phone</small>
+                  <strong>
+                    {organizationSettings.tenantAdminPhone || '—'}
+                  </strong>
+                </span>
+                <p>
+                  Account identity details remain unchanged here. Company
+                  branding is shared across every workspace in this tenant.
+                </p>
+              </div>
+
+              <label className="mw-profile-dialog-field">
+                <span>Company name</span>
+                <input
+                  autoFocus
+                  type="text"
+                  value={organizationName}
+                  maxLength={160}
+                  required
+                  disabled={organizationSaving}
+                  onChange={(event) => {
+                    setOrganizationName(event.target.value);
+                    if (organizationError) setOrganizationError('');
+                  }}
+                />
+              </label>
+
+              <div className="mw-organization-field">
+                <span>Company logo</span>
+                <div className="ad-logo-field">
+                  <span className="ad-logo-preview">
+                    {organizationLogoPreviewUrl ? (
+                      <img
+                        src={organizationLogoPreviewUrl}
+                        alt={`${organizationName || 'Company'} logo preview`}
+                      />
+                    ) : (
+                      <Building2 size={22} aria-hidden="true" />
+                    )}
+                  </span>
+                  <span className="ad-logo-copy">
+                    <strong>
+                      {organizationLogo
+                        ? organizationLogo.name
+                        : organizationSettings.logoUrl
+                          ? 'Current logo uploaded'
+                          : 'Choose a company logo'}
+                    </strong>
+                    <small>PNG, JPG, GIF, WebP, or SVG.</small>
+                    <input
+                      id="workspace-organization-logo"
+                      className="ad-logo-input"
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+                      required={!organizationSettings.logoUrl}
+                      disabled={organizationSaving}
+                      onChange={event => {
+                        setOrganizationLogo(
+                          event.target.files?.[0] || null,
+                        );
+                        if (organizationError) setOrganizationError('');
+                      }}
+                    />
+                    <label
+                      className="ad-logo-upload"
+                      htmlFor="workspace-organization-logo"
+                    >
+                      <Upload size={14} aria-hidden="true" />
+                      {organizationSettings.logoUrl
+                        ? 'Replace logo'
+                        : 'Choose logo'}
+                    </label>
+                  </span>
+                </div>
+              </div>
+
+              <div className="mw-organization-field">
+                <span>Theme</span>
+                <fieldset className="ad-theme-options">
+                  <legend>
+                    Select the accent color used by this tenant.
+                  </legend>
+                  <div className="ad-theme-grid">
+                    {TENANT_THEME_OPTIONS.map(theme => (
+                      <label
+                        className={`ad-theme-option${
+                          organizationThemeColor === theme.primary
+                            ? ' ad-theme-option--selected'
+                            : ''
+                        }`}
+                        key={theme.primary}
+                        style={{
+                          '--theme-option-color': theme.primary,
+                          '--theme-option-container':
+                            theme.primaryContainer,
+                        } as CSSProperties}
+                      >
+                        <input
+                          type="radio"
+                          name="workspace-organization-theme"
+                          value={theme.primary}
+                          required
+                          disabled={organizationSaving}
+                          checked={
+                            organizationThemeColor === theme.primary
+                          }
+                          onChange={() => setOrganizationThemeColor(
+                            theme.primary,
+                          )}
+                        />
+                        <span
+                          className="ad-theme-swatch"
+                          style={{ backgroundColor: theme.primary }}
+                          aria-hidden="true"
+                        />
+                        <span>{theme.name}</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              </div>
+
+              {organizationError && (
+                <p className="mw-profile-dialog-error" role="alert">
+                  {organizationError}
+                </p>
+              )}
+
+              <div className="mw-profile-dialog-actions">
+                <button
+                  type="button"
+                  className="mw-profile-dialog-cancel"
+                  disabled={organizationSaving}
+                  onClick={() => setOrganizationEditorOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="mw-profile-dialog-save"
+                  disabled={organizationSaving}
+                >
+                  {organizationSaving ? 'Saving…' : 'Save changes'}
                 </button>
               </div>
             </form>

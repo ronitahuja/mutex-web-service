@@ -1,13 +1,20 @@
+import {
+  normalizeLlmCapabilities,
+  type LlmCapability,
+} from './llmCapabilities';
+
 export interface LlmProviderDraft {
   credentials: Record<string, string>;
   model: string;
   customModel: string;
-  capabilities: string[];
+  capabilities: LlmCapability[];
   inputTokenLimit: number;
   outputTokenLimit: number;
+  systemPrompt: string;
   mcpConfig: string;
+  mcpServerId: string;
   allowedTools: string[];
-  skillS3Key: string;
+  skillArchiveKey: string;
 }
 
 export interface LlmCredentialDraftState {
@@ -19,6 +26,21 @@ const STORAGE_PREFIX = 'mutex-llm-credential-drafts:';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const withoutMcpSecrets = (
+  draftState: LlmCredentialDraftState,
+): LlmCredentialDraftState => ({
+  ...draftState,
+  providers: Object.fromEntries(
+    Object.entries(draftState.providers).map(([provider, draft]) => [
+      provider,
+      {
+        ...draft,
+        mcpConfig: '',
+      },
+    ]),
+  ),
+});
 
 export const loadLlmCredentialDrafts = (
   scope: string,
@@ -56,15 +78,13 @@ export const loadLlmCredentialDrafts = (
         }
         return values;
       }, {});
-      const capabilities = Array.isArray(rawProviderDraft.capabilities)
-        ? rawProviderDraft.capabilities.filter(
-            (value): value is string => typeof value === 'string',
-          )
-        : ['text'];
-      const legacyMaxTokens =
-        typeof rawProviderDraft.maxTokens === 'number'
-          ? rawProviderDraft.maxTokens
-          : undefined;
+      const capabilities = normalizeLlmCapabilities(
+        Array.isArray(rawProviderDraft.capabilities)
+          ? rawProviderDraft.capabilities.filter(
+              (value): value is string => typeof value === 'string',
+            )
+          : undefined,
+      );
       const inputTokenLimit =
         typeof rawProviderDraft.inputTokenLimit === 'number'
         && Number.isFinite(rawProviderDraft.inputTokenLimit)
@@ -76,10 +96,6 @@ export const loadLlmCredentialDrafts = (
         && Number.isFinite(rawProviderDraft.outputTokenLimit)
         && rawProviderDraft.outputTokenLimit > 0
           ? rawProviderDraft.outputTokenLimit
-          : legacyMaxTokens
-            && Number.isFinite(legacyMaxTokens)
-            && legacyMaxTokens > 0
-            ? legacyMaxTokens
           : 4096;
       const allowedTools = Array.isArray(rawProviderDraft.allowedTools)
         ? rawProviderDraft.allowedTools.filter(
@@ -98,21 +114,32 @@ export const loadLlmCredentialDrafts = (
         capabilities,
         inputTokenLimit,
         outputTokenLimit,
-        mcpConfig: typeof rawProviderDraft.mcpConfig === 'string'
-          ? rawProviderDraft.mcpConfig
+        systemPrompt: typeof rawProviderDraft.systemPrompt === 'string'
+          ? rawProviderDraft.systemPrompt
+          : '',
+        // Legacy raw MCP configurations are never restored from browser
+        // storage. The registered server ID is safe to retain.
+        mcpConfig: '',
+        mcpServerId: typeof rawProviderDraft.mcpServerId === 'string'
+          ? rawProviderDraft.mcpServerId
           : '',
         allowedTools,
-        skillS3Key: typeof rawProviderDraft.skillS3Key === 'string'
-          ? rawProviderDraft.skillS3Key
+        skillArchiveKey: typeof rawProviderDraft.skillArchiveKey === 'string'
+          ? rawProviderDraft.skillArchiveKey
           : '',
       };
       return drafts;
     }, {});
 
-    return {
+    const draftState = {
       activeProvider: parsed.activeProvider,
       providers,
     };
+    sessionStorage.setItem(
+      `${STORAGE_PREFIX}${scope}`,
+      JSON.stringify(withoutMcpSecrets(draftState)),
+    );
+    return draftState;
   } catch {
     return null;
   }
@@ -125,7 +152,7 @@ export const saveLlmCredentialDrafts = (
   try {
     sessionStorage.setItem(
       `${STORAGE_PREFIX}${scope}`,
-      JSON.stringify(draftState),
+      JSON.stringify(withoutMcpSecrets(draftState)),
     );
   } catch {
     // A blocked or full session store must not prevent AI settings from working.

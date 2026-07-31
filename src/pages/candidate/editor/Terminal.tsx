@@ -3,17 +3,48 @@ import { Terminal as XTerm } from 'xterm';
 import { FitAddon } from 'xterm-addon-fit';
 import { WebLinksAddon } from 'xterm-addon-web-links';
 import 'xterm/css/xterm.css';
+import {
+  forceTenantLogout,
+  TENANT_INACTIVE_WS_CLOSE_CODE,
+} from '../../../utils/tenantAccess';
+import { WS_BASE_URL } from '../../../services/apiConfig';
 
 interface TerminalProps {
   projectId: string;
   onReady?: () => void;
   onPreviewOpen?: (port: number) => void;
+  onExpired?: () => void;
 }
 
-export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady, onPreviewOpen }) => {
+const TERMINAL_SESSION_EXPIRED = 4001;
+const TERMINAL_SESSION_FORBIDDEN = 4003;
+const TERMINAL_SESSION_NOT_FOUND = 4004;
+const POLICY_VIOLATION = 1008;
+
+export const Terminal: React.FC<TerminalProps> = ({
+  projectId,
+  onReady,
+  onPreviewOpen,
+  onExpired,
+}) => {
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
+  const onReadyRef = useRef(onReady);
+  const onPreviewOpenRef = useRef(onPreviewOpen);
+  const onExpiredRef = useRef(onExpired);
+
+  useEffect(() => {
+    onReadyRef.current = onReady;
+  }, [onReady]);
+
+  useEffect(() => {
+    onPreviewOpenRef.current = onPreviewOpen;
+  }, [onPreviewOpen]);
+
+  useEffect(() => {
+    onExpiredRef.current = onExpired;
+  }, [onExpired]);
 
   useEffect(() => {
     if (!terminalRef.current) return;
@@ -54,9 +85,9 @@ export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady, onPrevie
     term.loadAddon(new WebLinksAddon((event, uri) => {
       // Intercept localhost/127.0.0.1
       const match = uri.match(/http:\/\/(localhost|127\.0\.0\.1):(\d+)/);
-      if (match && onPreviewOpen) {
+      if (match && onPreviewOpenRef.current) {
         event.preventDefault();
-        onPreviewOpen(parseInt(match[2], 10));
+        onPreviewOpenRef.current(parseInt(match[2], 10));
       } else {
         window.open(uri, '_blank');
       }
@@ -74,28 +105,64 @@ export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady, onPrevie
 
     term.writeln('\x1b[90mConnecting to container...\x1b[0m');
 
-    const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
-    const wsBase = apiBase.replace(/^http/, 'ws');
-    const wsUrl = `${wsBase}/ws/terminal/${projectId}`;
-    const ws = new WebSocket(wsUrl);
+    const token = localStorage.getItem('mutex_token');
+    const wsUrl = `${WS_BASE_URL}/ws/terminal/${projectId}${
+      token ? `?token=${encodeURIComponent(token)}` : ''
+    }`;
+    let active = true;
+    let reconnectTimer: number | null = null;
+    let ws: WebSocket | null = null;
 
-    ws.onopen = () => {
-      // Backend sends the ready message, no need to mock it
-    };
-
-    ws.onmessage = (event) => {
-      term.write(event.data);
-      if (event.data.includes('Container ready') && onReady) {
-        onReady();
+    const connect = () => {
+      if (!active || ws?.readyState === WebSocket.CONNECTING
+        || ws?.readyState === WebSocket.OPEN) {
+        return;
       }
+      ws = new WebSocket(wsUrl);
+
+      ws.onmessage = (event) => {
+        term.write(event.data);
+        if (event.data.includes('Container ready')) {
+          onReadyRef.current?.();
+        }
+      };
+
+      ws.onerror = () => {
+        // onclose owns the single reconnect path.
+      };
+
+      ws.onclose = (event) => {
+        ws = null;
+        if (!active) return;
+        if (event.code === TENANT_INACTIVE_WS_CLOSE_CODE) {
+          active = false;
+          forceTenantLogout(event.reason);
+          return;
+        }
+        if (event.code === TERMINAL_SESSION_EXPIRED) {
+          active = false;
+          term.writeln('\r\n\x1b[31mInterview time has ended.\x1b[0m');
+          onExpiredRef.current?.();
+          return;
+        }
+        if (
+          event.code === POLICY_VIOLATION
+          || event.code === TERMINAL_SESSION_FORBIDDEN
+          || event.code === TERMINAL_SESSION_NOT_FOUND
+        ) {
+          active = false;
+          term.writeln('\r\n\x1b[31mThis terminal session is no longer available.\x1b[0m');
+          return;
+        }
+        term.writeln('\r\n\x1b[90mContainer connection lost. Retrying in 5 seconds...\x1b[0m');
+        reconnectTimer = window.setTimeout(connect, 5000);
+      };
     };
 
-    ws.onclose = () => {
-      term.writeln('\r\n\x1b[90mDisconnected from container.\x1b[0m');
-    };
+    connect();
 
-    term.onData((data) => {
-      if (ws.readyState === WebSocket.OPEN) {
+    const dataSubscription = term.onData((data) => {
+      if (ws?.readyState === WebSocket.OPEN) {
         ws.send(data);
       }
     });
@@ -103,17 +170,28 @@ export const Terminal: React.FC<TerminalProps> = ({ projectId, onReady, onPrevie
     const handleResize = () => {
       try {
         fitAddon.fit();
-      } catch (e) {}
+      } catch {
+        // The terminal can be temporarily hidden while its container resizes.
+      }
     };
 
     window.addEventListener('resize', handleResize);
 
     return () => {
+      active = false;
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
       window.removeEventListener('resize', handleResize);
-      ws.close();
+      dataSubscription.dispose();
+      if (ws) {
+        ws.onclose = null;
+        ws.close();
+        ws = null;
+      }
       term.dispose();
     };
-  }, [projectId, onReady]);
+  }, [projectId]);
 
   return (
     <div

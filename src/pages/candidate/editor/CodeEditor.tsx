@@ -1,11 +1,13 @@
-import React, { useRef } from 'react';
+import React from 'react';
 import Editor from '@monaco-editor/react';
+import type { OnMount } from '@monaco-editor/react';
 import { useEditorStore } from '../../../store/editorStore';
 import { X } from 'lucide-react';
 
 interface CodeEditorProps {
   projectId: string;
   onSave: (path: string, content: string) => void;
+  readOnly?: boolean;
 }
 
 const FILE_ICON_COLORS: Record<string, string> = {
@@ -46,21 +48,22 @@ function getFileColor(filename: string): string {
   return FILE_ICON_COLORS[ext] || '#9ca3af';
 }
 
-export const CodeEditor: React.FC<CodeEditorProps> = ({ onSave }) => {
+export const CodeEditor: React.FC<CodeEditorProps> = ({
+  onSave,
+  readOnly = false,
+}) => {
   const { currentFile, openFiles, updateFileContent, setCurrentFile, closeFile } = useEditorStore();
-  const editorRef = useRef<any>(null);
 
   const handleEditorChange = (value: string | undefined) => {
-    if (value !== undefined && currentFile) {
+    if (!readOnly && value !== undefined && currentFile) {
       updateFileContent(currentFile.path, value);
     }
   };
 
-  const handleEditorDidMount = (editor: any, monaco: any) => {
-    editorRef.current = editor;
+  const handleEditorDidMount: OnMount = (editor, monaco) => {
     editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
       const state = useEditorStore.getState();
-      if (state.currentFile) {
+      if (!readOnly && state.currentFile) {
         onSave(state.currentFile.path, state.currentFile.content);
         state.setIsDirty(false);
       }
@@ -145,6 +148,10 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({ onSave }) => {
               renderLineHighlight: 'line',
               smoothScrolling: true,
               padding: { top: 8, bottom: 8 },
+              readOnly,
+              readOnlyMessage: {
+                value: 'This assessment has been submitted. Code is available for review only.',
+              },
             }}
           />
         )}

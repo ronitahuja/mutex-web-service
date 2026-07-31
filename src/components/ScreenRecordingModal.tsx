@@ -1,53 +1,154 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { X, Loader2, SkipBack, SkipForward, Radio, Film } from 'lucide-react';
+import {
+  X,
+  Loader2,
+  Radio,
+  Film,
+  VideoOff,
+  Maximize2,
+  Minimize2,
+  Send,
+} from 'lucide-react';
 import { recruiterService } from '../services/recruiterService';
+import { getApiErrorMessage } from '../utils/apiError';
+import { CommandApprovalPanel } from './CommandApprovalPanel';
+import type { CommandApprovalRequest } from '../services/terminalApprovalService';
+import {
+  forceTenantLogout,
+  TENANT_INACTIVE_WS_CLOSE_CODE,
+} from '../utils/tenantAccess';
+import {
+  readReloadDraft,
+  useReloadDraft,
+} from '../hooks/useReloadDraft';
+import { useAuthStore } from '../store/authStore';
+import { WS_BASE_URL } from '../services/apiConfig';
 
 interface ScreenRecordingModalProps {
   isOpen: boolean;
   onClose: () => void;
   projectId: string;
   candidateEmail: string;
+  mode: 'live' | 'recording' | 'no-recording';
+  commandApprovals: CommandApprovalRequest[];
+  decidingSessionId: string | null;
+  onCommandDecision: (sessionId: string, approved: boolean) => void;
 }
-
-interface Chunk {
-  recordingS3Key: string;
-  startTimeMs?: number;
-  endTimeMs?: number;
-  uploadStatus?: string;
-}
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
-const WS_BASE = API_BASE.replace(/^http/, 'ws');
 
 import { interviewChatService } from '../services/chatService';
 import type { InterviewChat } from '../services/chatService';
 
 // ─── Live Stream Tab ──────────────────────────────────────────────────────────
-const LiveStreamView: React.FC<{ projectId: string; candidateEmail: string; isActive: boolean }> = ({
+const LiveStreamView: React.FC<{
+  projectId: string;
+  candidateEmail: string;
+  isActive: boolean;
+  commandApprovals: CommandApprovalRequest[];
+  decidingSessionId: string | null;
+  onCommandDecision: (sessionId: string, approved: boolean) => void;
+}> = ({
   projectId,
   candidateEmail,
   isActive,
+  commandApprovals,
+  decidingSessionId,
+  onCommandDecision,
 }) => {
+  const messageDraftKey = `mutex:recruiter-chat-draft:${projectId}:${candidateEmail}`;
   const videoRef = useRef<HTMLVideoElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<'connecting' | 'waiting' | 'streaming' | 'error'>('connecting');
   const [messages, setMessages] = useState<InterviewChat[]>([]);
-  const [chatText, setChatText] = useState('');
+  const [chatText, setChatText] = useState(() => readReloadDraft(
+    messageDraftKey,
+    '',
+    7 * 24 * 60 * 60 * 1000,
+  ));
+  const clearMessageDraft = useReloadDraft(messageDraftKey, chatText, {
+    maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+  });
+  const [oldestLoadedPage, setOldestLoadedPage] = useState(0);
+  const [chatTotalPages, setChatTotalPages] = useState(0);
+  const [olderChatLoading, setOlderChatLoading] = useState(false);
 
   const cleanup = useCallback(() => {
-    if (pcRef.current) { try { pcRef.current.close(); } catch {} pcRef.current = null; }
-    if (wsRef.current) { try { wsRef.current.close(); } catch {} wsRef.current = null; }
+    if (pcRef.current) {
+      try {
+        pcRef.current.close();
+      } catch {
+        // The peer may already be closed during concurrent cleanup.
+      }
+      pcRef.current = null;
+    }
+    if (wsRef.current) {
+      try {
+        wsRef.current.close();
+      } catch {
+        // The socket may already be closed during concurrent cleanup.
+      }
+      wsRef.current = null;
+    }
   }, []);
 
   useEffect(() => {
-    if (isActive) {
-      interviewChatService.getChatHistory(projectId, candidateEmail)
-        .then(setMessages)
-        .catch(console.error);
-    }
+    if (!isActive) return undefined;
+    let cancelled = false;
+    interviewChatService.getChatHistory(projectId, candidateEmail, {
+      page: 0,
+      size: 50,
+      sortBy: 'timestamp',
+      sortDirection: 'desc',
+    })
+      .then(page => {
+        if (cancelled) return;
+        setOldestLoadedPage(0);
+        setMessages(page.items);
+        setChatTotalPages(page.totalPages);
+      })
+      .catch(console.error);
+    return () => {
+      cancelled = true;
+    };
   }, [isActive, projectId, candidateEmail]);
+
+  const loadOlderChat = async () => {
+    const nextPageNumber = oldestLoadedPage + 1;
+    if (nextPageNumber >= chatTotalPages || olderChatLoading) return;
+    setOlderChatLoading(true);
+    try {
+      const page = await interviewChatService.getChatHistory(
+        projectId,
+        candidateEmail,
+        {
+          page: nextPageNumber,
+          size: 50,
+          sortBy: 'timestamp',
+          sortDirection: 'desc',
+        },
+      );
+      setMessages(current => {
+        const keys = new Set(current.map(message => (
+          message.id
+          || `${message.timestamp || ''}:${message.sender}:${message.message}`
+        )));
+        return [
+          ...page.items.filter(message => !keys.has(
+            message.id
+            || `${message.timestamp || ''}:${message.sender}:${message.message}`,
+          )),
+          ...current,
+        ];
+      });
+      setOldestLoadedPage(nextPageNumber);
+      setChatTotalPages(page.totalPages);
+    } catch (error) {
+      console.error('Failed to load older chat messages:', error);
+    } finally {
+      setOlderChatLoading(false);
+    }
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -65,61 +166,142 @@ const LiveStreamView: React.FC<{ projectId: string; candidateEmail: string; isAc
     pc.ontrack = (event) => {
       if (videoRef.current && event.streams[0]) {
         videoRef.current.srcObject = event.streams[0];
+        videoRef.current.muted = true;
+        void videoRef.current.play().catch(() => {
+          setStatus('error');
+        });
         setStatus('streaming');
       }
     };
 
-    const wsUrl = `${WS_BASE}/ws/screen/${projectId}/${encodeURIComponent(candidateEmail)}?role=receiver`;
-    const ws = new WebSocket(wsUrl);
-    wsRef.current = ws;
-
-    ws.onopen = () => {
-      setStatus('waiting');
-      console.log('[LiveStream] Recruiter connected to signaling WS');
-      ws.send(JSON.stringify({ type: 'request_offer' }));
+    let stopped = false;
+    let reconnectTimer: number | null = null;
+    let signalingChain = Promise.resolve();
+    const pendingRemoteIceCandidates: RTCIceCandidateInit[] = [];
+    const addOrQueueRemoteIceCandidate = async (
+      candidate: RTCIceCandidateInit,
+    ) => {
+      if (!pc.remoteDescription) {
+        pendingRemoteIceCandidates.push(candidate);
+        return;
+      }
+      await pc.addIceCandidate(new RTCIceCandidate(candidate));
     };
-
-    ws.onmessage = async (event) => {
-      try {
-        const msg = JSON.parse(event.data);
-
-        if (msg.type === 'offer') {
-          // Received SDP offer from candidate — send back answer
-          await pc.setRemoteDescription(new RTCSessionDescription({ type: 'offer', sdp: msg.sdp }));
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          ws.send(JSON.stringify({ type: 'answer', sdp: answer.sdp }));
-        } else if (msg.type === 'ice') {
-          if (msg.candidate) {
-            await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
-          }
-        } else if (msg.type === 'chat') {
-          setMessages(prev => [...prev, {
-            projectId: projectId,
-            candidateEmail,
-            sender: 'CANDIDATE',
-            message: msg.text,
-            timestamp: new Date().toISOString()
-          }]);
+    const flushRemoteIceCandidates = async () => {
+      while (pendingRemoteIceCandidates.length > 0) {
+        const candidate = pendingRemoteIceCandidates.shift();
+        if (candidate) {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
         }
-      } catch (err) {
-        console.warn('[LiveStream] Error processing message:', err);
       }
     };
 
-    ws.onerror = () => setStatus('error');
-    ws.onclose = () => {
-      if (status === 'streaming') setStatus('waiting');
-    };
-
-    // Send ICE candidates to the sender via WS
     pc.onicecandidate = (event) => {
-      if (event.candidate && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'ice', candidate: event.candidate }));
+      const currentSocket = wsRef.current;
+      if (
+        event.candidate
+        && currentSocket?.readyState === WebSocket.OPEN
+      ) {
+        currentSocket.send(JSON.stringify({
+          type: 'ice',
+          candidate: event.candidate,
+        }));
       }
     };
 
-    return () => cleanup();
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'connected') {
+        setStatus('streaming');
+      } else if (
+        pc.connectionState === 'failed'
+        || pc.connectionState === 'disconnected'
+      ) {
+        setStatus('waiting');
+        const currentSocket = wsRef.current;
+        if (currentSocket?.readyState === WebSocket.OPEN) {
+          currentSocket.send(JSON.stringify({ type: 'request_offer' }));
+        }
+      }
+    };
+
+    const connectReceiver = () => {
+      if (stopped) return;
+      const token = useAuthStore.getState().token;
+      const wsUrl = `${WS_BASE_URL}/ws/screen/${projectId}/${encodeURIComponent(candidateEmail)}?role=receiver${
+        token ? `&token=${encodeURIComponent(token)}` : ''
+      }`;
+      const ws = new WebSocket(wsUrl);
+      wsRef.current = ws;
+
+      ws.onopen = () => {
+        if (reconnectTimer !== null) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        setStatus('waiting');
+        console.log('[LiveStream] Recruiter connected to signaling WS');
+        ws.send(JSON.stringify({ type: 'request_offer' }));
+      };
+
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          signalingChain = signalingChain.then(async () => {
+            if (msg.type === 'offer') {
+              await pc.setRemoteDescription(new RTCSessionDescription({
+                type: 'offer',
+                sdp: msg.sdp,
+              }));
+              await flushRemoteIceCandidates();
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+              ws.send(JSON.stringify({ type: 'answer', sdp: answer.sdp }));
+            } else if (msg.type === 'ice' && msg.candidate) {
+              await addOrQueueRemoteIceCandidate(msg.candidate);
+            } else if (msg.type === 'chat') {
+              setMessages(prev => [...prev, {
+                projectId: projectId,
+                candidateEmail,
+                sender: 'CANDIDATE',
+                message: msg.text,
+                timestamp: new Date().toISOString()
+              }]);
+            }
+          }).catch(err => {
+            console.warn('[LiveStream] Error processing message:', err);
+          });
+        } catch (err) {
+          console.warn('[LiveStream] Error processing message:', err);
+        }
+      };
+
+      ws.onerror = () => setStatus('error');
+      ws.onclose = (event) => {
+        if (wsRef.current === ws) {
+          wsRef.current = null;
+        }
+        if (event.code === TENANT_INACTIVE_WS_CLOSE_CODE) {
+          forceTenantLogout(event.reason);
+          return;
+        }
+        if (stopped || reconnectTimer !== null) return;
+        setStatus('connecting');
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = null;
+          connectReceiver();
+        }, 2_000);
+      };
+    };
+
+    connectReceiver();
+
+    return () => {
+      stopped = true;
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+      }
+      cleanup();
+    };
   }, [isActive, projectId, candidateEmail, cleanup]);
 
   const handleSendChat = async (e: React.FormEvent) => {
@@ -133,24 +315,33 @@ const LiveStreamView: React.FC<{ projectId: string; candidateEmail: string; isAc
       message: chatText.trim()
     };
 
+    clearMessageDraft();
     setChatText('');
-    setMessages(prev => [...prev, { ...newMsg, timestamp: new Date().toISOString() }]);
+    const optimisticId = `live-recruiter-${Date.now()}`;
+    setMessages(prev => [...prev, {
+      ...newMsg,
+      id: optimisticId,
+      timestamp: new Date().toISOString(),
+    }]);
 
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ type: 'chat', text: newMsg.message }));
     }
 
     try {
-      await interviewChatService.saveMessage(newMsg);
+      const saved = await interviewChatService.saveMessage(newMsg);
+      setMessages(previous => previous.map(message => (
+        message.id === optimisticId ? saved : message
+      )));
     } catch (err) {
       console.error('Failed to save message:', err);
     }
   };
 
   return (
-    <div style={{ width: '100%', height: '100%', display: 'flex', background: '#0d0d0d', overflow: 'hidden' }}>
+    <div className="screen-monitor-live-layout">
       {/* Left: Video */}
-      <div style={{ flex: 1, position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
+      <div className="screen-monitor-video-pane">
       {status === 'connecting' && (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, color: '#9ca3af' }}>
           <Loader2 size={40} style={{ animation: 'spin 1s linear infinite', color: '#f97316' }} />
@@ -178,6 +369,7 @@ const LiveStreamView: React.FC<{ projectId: string; candidateEmail: string; isAc
       <video
         ref={videoRef}
         autoPlay
+        muted
         playsInline
         style={{
           width: '100%',
@@ -209,12 +401,33 @@ const LiveStreamView: React.FC<{ projectId: string; candidateEmail: string; isAc
       </div>
 
       {/* Right: Chat Panel */}
-      <div style={{ width: 320, background: '#111827', borderLeft: '1px solid #374151', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ height: 52, minHeight: 52, borderBottom: '1px solid #374151', display: 'flex', alignItems: 'center', padding: '0 16px', fontWeight: 600, color: '#f3f4f6' }}>
+      <div className="screen-monitor-chat-panel">
+        <div className="screen-monitor-chat-panel__title">
           Live Chat
         </div>
-        
-        <div style={{ flex: 1, overflowY: 'auto', padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+
+        {commandApprovals.length > 0 && (
+          <div className="screen-monitor-chat-panel__approvals">
+            <CommandApprovalPanel
+              requests={commandApprovals}
+              decidingSessionId={decidingSessionId}
+              onDecision={onCommandDecision}
+              dark
+            />
+          </div>
+        )}
+
+        <div className="screen-monitor-chat-panel__messages">
+          {oldestLoadedPage + 1 < chatTotalPages && (
+            <button
+              type="button"
+              className="candidate-chat-load-older"
+              onClick={() => void loadOlderChat()}
+              disabled={olderChatLoading}
+            >
+              {olderChatLoading ? 'Loading…' : 'Load older messages'}
+            </button>
+          )}
           {messages.map((m, i) => (
             <div key={i} style={{ display: 'flex', width: '100%', justifyContent: m.sender === 'RECRUITER' ? 'flex-end' : 'flex-start' }}>
               <div style={{ 
@@ -230,159 +443,107 @@ const LiveStreamView: React.FC<{ projectId: string; candidateEmail: string; isAc
           <div ref={messagesEndRef} />
         </div>
 
-        <form onSubmit={handleSendChat} style={{ display: 'flex', padding: 12, borderTop: '1px solid #374151', background: '#1f2937', gap: 8 }}>
+        <form onSubmit={handleSendChat} className="screen-monitor-chat-panel__form">
           <input 
             type="text" 
             placeholder="Type a message..." 
             value={chatText} 
             onChange={e => setChatText(e.target.value)}
-            style={{ flex: 1, background: '#374151', border: '1px solid #4b5563', borderRadius: 20, padding: '8px 14px', color: '#fff', fontSize: 13, outline: 'none' }}
           />
+          <button
+            type="submit"
+            disabled={!chatText.trim()}
+            aria-label="Send chat message"
+            title="Send message"
+          >
+            <Send size={15} />
+          </button>
         </form>
       </div>
     </div>
   );
 };
 
-// ─── Recordings Tab ───────────────────────────────────────────────────────────
-const RecordingsView: React.FC<{ projectId: string; candidateEmail: string; isActive: boolean }> = ({
+// ─── Completed Recording ─────────────────────────────────────────────────────
+const RecordingView: React.FC<{ projectId: string; candidateEmail: string }> = ({
   projectId,
   candidateEmail,
-  isActive,
 }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [chunks, setChunks] = useState<Chunk[]>([]);
-  const [currentChunkIdx, setCurrentChunkIdx] = useState(0);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    if (isActive) {
-      loadRecordingInfo();
-    } else {
-      setChunks([]);
-      setVideoUrl(null);
-      setCurrentChunkIdx(0);
+    let cancelled = false;
+    let completeVideoUrl: string | null = null;
+
+    const loadCompleteRecording = async () => {
       setLoading(true);
       setError(null);
-    }
-  }, [isActive, projectId, candidateEmail]);
+      setVideoUrl(null);
+      try {
+        const data = await recruiterService.getRecording(projectId, candidateEmail);
+        if (data.status !== 'COMPLETED') {
+          if (!cancelled) {
+            setError('The completed recording will be available after the candidate submits.');
+          }
+          return;
+        }
+        if (!data.id || !data.storageKey || !data.totalSizeBytes) {
+          if (!cancelled) setError('No completed recording is available for this candidate.');
+          return;
+        }
 
-  const loadRecordingInfo = async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await recruiterService.getRecording(projectId, candidateEmail);
-      if (!data || !data.s3ChunkKeys || data.s3ChunkKeys.length === 0) {
-        setError('No recording available for this candidate yet.');
-        return;
+        const completeRecording = await recruiterService.downloadRecording(data.id);
+        if (cancelled) return;
+
+        completeVideoUrl = URL.createObjectURL(completeRecording);
+        setVideoUrl(completeVideoUrl);
+      } catch (error: unknown) {
+        if (!cancelled) {
+          setError(getApiErrorMessage(error, 'Failed to load the completed recording.'));
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
+    };
 
-      // Build chunk array from flat s3Keys list
-      const sortedChunks: Chunk[] = (data.s3ChunkKeys as string[]).map((key: string) => ({ recordingS3Key: key }));
-
-      if (sortedChunks.length === 0) {
-        setError('No completed recordings yet.');
-        return;
-      }
-
-      setChunks(sortedChunks);
-      setCurrentChunkIdx(0);
-      await loadVideoChunkUrl(sortedChunks[0].recordingS3Key);
-    } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to load recording information.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const loadVideoChunkUrl = async (recordingS3Key: string) => {
-    try {
-      const result = await recruiterService.getViewUrl(recordingS3Key);
-      // Full URL: prepend API_BASE if relative
-      const fullUrl = result.startsWith('http') ? result : `${API_BASE}${result}`;
-      setVideoUrl(fullUrl);
-    } catch (err) {
-      setError('Failed to fetch video chunk.');
-    }
-  };
-
-  const handleVideoEnded = () => {
-    if (currentChunkIdx < chunks.length - 1) {
-      const nextIdx = currentChunkIdx + 1;
-      setCurrentChunkIdx(nextIdx);
-      loadVideoChunkUrl(chunks[nextIdx].recordingS3Key);
-    }
-  };
-
-  const handleNextChunk = () => {
-    if (currentChunkIdx < chunks.length - 1) {
-      const nextIdx = currentChunkIdx + 1;
-      setCurrentChunkIdx(nextIdx);
-      loadVideoChunkUrl(chunks[nextIdx].recordingS3Key);
-    }
-  };
-
-  const handlePrevChunk = () => {
-    if (currentChunkIdx > 0) {
-      const prevIdx = currentChunkIdx - 1;
-      setCurrentChunkIdx(prevIdx);
-      loadVideoChunkUrl(chunks[prevIdx].recordingS3Key);
-    }
-  };
+    void loadCompleteRecording();
+    return () => {
+      cancelled = true;
+      if (completeVideoUrl) URL.revokeObjectURL(completeVideoUrl);
+    };
+  }, [projectId, candidateEmail]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#000' }}>
-      <div style={{ flex: 1, position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        {loading && (
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, color: '#9ca3af' }}>
-            <Loader2 size={40} style={{ animation: 'spin 1s linear infinite', color: '#f97316' }} />
-            <p>Loading recording...</p>
-          </div>
-        )}
-
-        {error && !loading && (
-          <div style={{ background: '#1f2937', border: '1px solid #374151', color: '#d1d5db', padding: 24, borderRadius: 12, textAlign: 'center', maxWidth: 360 }}>
-            <Film size={32} style={{ color: '#6b7280', marginBottom: 12 }} />
-            <p style={{ fontSize: 15 }}>{error}</p>
-          </div>
-        )}
-
-        {!loading && !error && videoUrl && (
-          <video
-            ref={videoRef}
-            src={videoUrl}
-            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-            controls
-            autoPlay
-            onEnded={handleVideoEnded}
-          />
-        )}
-      </div>
-
-      {!loading && !error && chunks.length > 0 && (
-        <div style={{ padding: '12px 24px', background: '#111827', borderTop: '1px solid #1f2937', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: 13, color: '#6b7280' }}>
-            Chunk {currentChunkIdx + 1} of {chunks.length}
-          </div>
-          <div style={{ display: 'flex', gap: 12 }}>
-            <button
-              onClick={handlePrevChunk}
-              disabled={currentChunkIdx === 0}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 6, border: '1px solid #374151', background: 'transparent', color: '#d1d5db', cursor: 'pointer', fontSize: 13, opacity: currentChunkIdx === 0 ? 0.4 : 1 }}
-            >
-              <SkipBack size={16} /> Previous
-            </button>
-            <button
-              onClick={handleNextChunk}
-              disabled={currentChunkIdx === chunks.length - 1}
-              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 14px', borderRadius: 6, border: '1px solid #374151', background: 'transparent', color: '#d1d5db', cursor: 'pointer', fontSize: 13, opacity: currentChunkIdx === chunks.length - 1 ? 0.4 : 1 }}
-            >
-              Next <SkipForward size={16} />
-            </button>
-          </div>
+    <div style={{
+      height: '100%',
+      background: '#000',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+    }}>
+      {loading && (
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, color: '#9ca3af' }}>
+          <Loader2 size={40} style={{ animation: 'spin 1s linear infinite', color: '#f97316' }} />
+          <p>Preparing complete recording...</p>
         </div>
+      )}
+
+      {error && !loading && (
+        <div style={{ background: '#1f2937', border: '1px solid #374151', color: '#d1d5db', padding: 24, borderRadius: 12, textAlign: 'center', maxWidth: 380 }}>
+          <Film size={32} style={{ color: '#6b7280', marginBottom: 12 }} />
+          <p style={{ fontSize: 15 }}>{error}</p>
+        </div>
+      )}
+
+      {!loading && !error && videoUrl && (
+        <video
+          src={videoUrl}
+          style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+          controls
+          autoPlay
+        />
       )}
     </div>
   );
@@ -394,75 +555,153 @@ export const ScreenRecordingModal: React.FC<ScreenRecordingModalProps> = ({
   onClose,
   projectId,
   candidateEmail,
+  mode,
+  commandApprovals,
+  decidingSessionId,
+  onCommandDecision,
 }) => {
-  const [activeTab, setActiveTab] = useState<'live' | 'recordings'>('live');
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const isFullscreenView = isExpanded || isNativeFullscreen;
+
+  const handleClose = useCallback(() => {
+    if (document.fullscreenElement === dialogRef.current) {
+      void document.exitFullscreen();
+    }
+    setIsExpanded(false);
+    setIsNativeFullscreen(false);
+    onClose();
+  }, [onClose]);
+
+  const toggleFullscreen = useCallback(async () => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (document.fullscreenElement === dialog) {
+      await document.exitFullscreen();
+      return;
+    }
+
+    if (dialog.requestFullscreen) {
+      try {
+        await dialog.requestFullscreen();
+        setIsExpanded(true);
+        return;
+      } catch {
+        // Fall back to the viewport-filling application layout.
+      }
+    }
+
+    setIsExpanded(current => !current);
+  }, []);
+
+  useEffect(() => {
+    const handleFullscreenChange = () => {
+      const fullscreen = document.fullscreenElement === dialogRef.current;
+      setIsNativeFullscreen(fullscreen);
+      if (!fullscreen && document.fullscreenElement === null) {
+        setIsExpanded(false);
+      }
+    };
+
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => document.removeEventListener(
+      'fullscreenchange',
+      handleFullscreenChange,
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (isFullscreenView) {
+        setIsExpanded(false);
+      } else {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [handleClose, isFullscreenView, isOpen]);
 
   if (!isOpen) return null;
 
+  const title = mode === 'live'
+    ? 'Live Candidate Monitor'
+    : mode === 'recording'
+      ? 'Candidate Recording'
+      : 'No Recording Available';
+  const badgeLabel = mode === 'live'
+    ? 'LIVE'
+    : mode === 'recording'
+      ? 'RECORDING'
+      : 'NO RECORDING';
+
   return (
-    <div style={{
-      position: 'fixed', inset: 0, zIndex: 50,
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      padding: 16, background: 'rgba(0,0,0,0.85)',
-    }}>
-      <div style={{
-        background: '#111827',
-        borderRadius: 16,
-        boxShadow: '0 25px 60px rgba(0,0,0,0.7)',
-        width: '100%',
-        maxWidth: 900,
-        maxHeight: '90vh',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        border: '1px solid #1f2937',
-      }}>
+    <div className={`screen-monitor-overlay${isFullscreenView ? ' screen-monitor-overlay--expanded' : ''}`}>
+      <div
+        ref={dialogRef}
+        className="screen-monitor-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="screen-monitor-title"
+      >
         {/* ── Header ── */}
-        <div style={{
-          padding: '16px 20px',
-          borderBottom: '1px solid #1f2937',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          background: '#0f172a',
-        }}>
+        <div className="screen-monitor-header">
           <div>
-            <h2 style={{ fontSize: 18, fontWeight: 700, color: '#f9fafb', margin: 0 }}>Candidate Monitor</h2>
+            <h2 id="screen-monitor-title" style={{ fontSize: 18, fontWeight: 700, color: '#f9fafb', margin: 0 }}>
+              {title}
+            </h2>
             <p style={{ fontSize: 13, color: '#6b7280', marginTop: 2 }}>{candidateEmail}</p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            {/* Tabs */}
-            <div style={{ display: 'flex', gap: 2, background: '#1f2937', borderRadius: 8, padding: 3 }}>
+            <span style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 10px',
+              borderRadius: 999,
+              background: mode === 'live' ? '#7f1d1d' : '#1f2937',
+              color: mode === 'live' ? '#fecaca' : '#d1d5db',
+              fontSize: 12,
+              fontWeight: 700,
+            }}>
+              {mode === 'live'
+                ? <Radio size={13} />
+                : mode === 'recording'
+                  ? <Film size={13} />
+                  : <VideoOff size={13} />}
+              {badgeLabel}
+            </span>
+
+            {mode === 'live' && (
               <button
-                onClick={() => setActiveTab('live')}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '6px 14px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600,
-                  background: activeTab === 'live' ? '#ef4444' : 'transparent',
-                  color: activeTab === 'live' ? '#fff' : '#9ca3af',
-                  transition: 'all 0.15s',
-                }}
+                type="button"
+                onClick={() => void toggleFullscreen()}
+                aria-label={isFullscreenView ? 'Exit full screen candidate monitor' : 'Open full screen candidate monitor'}
+                title={isFullscreenView ? 'Exit full screen' : 'Full screen live video, chat, and approvals'}
+                className="screen-monitor-fullscreen-button"
               >
-                <Radio size={14} /> Live
+                {isFullscreenView ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+                <span>{isFullscreenView ? 'Exit full screen' : 'Full screen'}</span>
               </button>
-              <button
-                onClick={() => setActiveTab('recordings')}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '6px 14px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 600,
-                  background: activeTab === 'recordings' ? '#374151' : 'transparent',
-                  color: activeTab === 'recordings' ? '#f9fafb' : '#9ca3af',
-                  transition: 'all 0.15s',
-                }}
-              >
-                <Film size={14} /> Recordings
-              </button>
-            </div>
+            )}
 
             <button
-              onClick={onClose}
-              style={{ background: '#1f2937', border: 'none', cursor: 'pointer', color: '#9ca3af', width: 32, height: 32, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+              type="button"
+              onClick={handleClose}
+              aria-label="Close candidate monitor"
+              className="screen-monitor-icon-button"
             >
               <X size={18} />
             </button>
@@ -470,21 +709,44 @@ export const ScreenRecordingModal: React.FC<ScreenRecordingModalProps> = ({
         </div>
 
         {/* ── Content ── */}
-        <div style={{ flex: 1, minHeight: 400, overflow: 'hidden', position: 'relative' }}>
-          <div style={{ width: '100%', height: '100%', display: activeTab === 'live' ? 'block' : 'none' }}>
+        <div className="screen-monitor-content">
+          {mode === 'live' ? (
             <LiveStreamView
               projectId={projectId}
               candidateEmail={candidateEmail}
-              isActive={isOpen && activeTab === 'live'}
+              isActive
+              commandApprovals={commandApprovals}
+              decidingSessionId={decidingSessionId}
+              onCommandDecision={onCommandDecision}
             />
-          </div>
-          <div style={{ width: '100%', height: '100%', display: activeTab === 'recordings' ? 'flex' : 'none', flexDirection: 'column' }}>
-            <RecordingsView
+          ) : mode === 'recording' ? (
+            <RecordingView
               projectId={projectId}
               candidateEmail={candidateEmail}
-              isActive={isOpen && activeTab === 'recordings'}
             />
-          </div>
+          ) : (
+            <div style={{
+              width: '100%',
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 12,
+              background: '#0d0d0d',
+              color: '#d1d5db',
+              textAlign: 'center',
+              padding: 24,
+            }}>
+              <VideoOff size={40} style={{ color: '#6b7280' }} />
+              <p style={{ fontSize: 16, fontWeight: 600 }}>
+                No completed recording is available
+              </p>
+              <p style={{ maxWidth: 420, color: '#9ca3af', fontSize: 13 }}>
+                This candidate session has ended without a playable screen recording.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

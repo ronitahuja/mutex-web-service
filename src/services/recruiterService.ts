@@ -1,5 +1,41 @@
 import api from './api';
-import type { Project, ProjectAccess, UserLLMSettings } from '../types';
+import type {
+  ApiResponse,
+  PageRequest,
+  PageResponse,
+  Project,
+  ProjectAccess,
+  ProjectSavePayload,
+} from '../types';
+import { pageParams } from '../utils/pagination';
+
+export interface CandidateRecording {
+  id: string;
+  projectSessionId?: string;
+  storageKey?: string;
+  status?: 'RECORDING' | 'COMPLETED' | 'FAILED';
+  startedAt?: string;
+  completedAt?: string;
+  durationSeconds?: number;
+  totalSizeBytes?: number;
+}
+
+export interface RecruiterMcpServer {
+  id: string;
+  serverLabel: string;
+  transport: 'stdio';
+  command: 'node' | 'npx' | 'python' | 'python3';
+  args: string[];
+  environmentVariables: string[];
+  tools: { name: string; description: string }[];
+  verifiedAt: string;
+}
+
+export interface SaveRecruiterMcpServer {
+  serverLabel: string;
+  mcpConfig?: string;
+  selectedTools: string[];
+}
 
 export const recruiterService = {
   fetchLlmModels: async (
@@ -10,7 +46,6 @@ export const recruiterService = {
     id: string;
     inputTokenLimit: number;
     outputTokenLimit: number;
-    maxTokens: number;
   }[]> => {
     const response = await api.post('/api/recruiter/llm/models/fetch', { provider, apiKey, endpoint });
     return response.data?.data ?? response.data;
@@ -23,13 +58,68 @@ export const recruiterService = {
     });
     return response.data?.data ?? response.data;
   },
-  getMyProjects: async (): Promise<Project[]> => {
-    const response = await api.get('/api/recruiter/projects');
+  getMcpServers: async (): Promise<RecruiterMcpServer[]> => {
+    const response = await api.get<ApiResponse<RecruiterMcpServer[]>>(
+      '/api/recruiter/mcp-servers',
+    );
+    return response.data.data;
+  },
+  createMcpServer: async (
+    request: SaveRecruiterMcpServer,
+  ): Promise<RecruiterMcpServer> => {
+    const response = await api.post<ApiResponse<RecruiterMcpServer>>(
+      '/api/recruiter/mcp-servers',
+      request,
+    );
+    return response.data.data;
+  },
+  updateMcpServer: async (
+    serverId: string,
+    request: SaveRecruiterMcpServer,
+  ): Promise<RecruiterMcpServer> => {
+    const response = await api.put<ApiResponse<RecruiterMcpServer>>(
+      `/api/recruiter/mcp-servers/${serverId}`,
+      request,
+    );
+    return response.data.data;
+  },
+  discoverSavedMcpServer: async (
+    serverId: string,
+  ): Promise<{ name: string; description: string }[]> => {
+    const response = await api.post<
+      ApiResponse<{ name: string; description: string }[]>
+    >(`/api/recruiter/mcp-servers/${serverId}/discover`);
+    return response.data.data;
+  },
+  deleteMcpServer: async (serverId: string): Promise<void> => {
+    await api.delete(`/api/recruiter/mcp-servers/${serverId}`);
+  },
+  getLlmCredential: async (
+    projectId: string,
+    optionId: string,
+  ): Promise<string> => {
+    const response = await api.get<ApiResponse<{ apiKey: string }>>(
+      `/api/recruiter/projects/${projectId}/llm-options/${optionId}/credential`,
+    );
+    return response.data.data.apiKey;
+  },
+  getMyProjects: async (
+    request: PageRequest,
+  ): Promise<PageResponse<Project>> => {
+    const response = await api.get<ApiResponse<PageResponse<Project>>>(
+      '/api/recruiter/projects',
+      { params: pageParams(request) },
+    );
+    return response.data.data;
+  },
+
+  createProject: async (data: ProjectSavePayload): Promise<Project> => {
+    const response = await api.post('/api/recruiter/projects', data);
     return response.data?.data ?? response.data;
   },
 
-  createProject: async (data: Partial<Project>): Promise<Project> => {
-    const response = await api.post('/api/recruiter/projects', data);
+  createDraft: async (): Promise<Project> => {
+    const response = await api.post('/api/recruiter/projects/draft');
     return response.data?.data ?? response.data;
   },
 
@@ -54,9 +144,20 @@ export const recruiterService = {
     return response.data?.data ?? response.data;
   },
 
-  getProjectFileTree: async (projectId: string): Promise<string[]> => {
-    const response = await api.get(`/api/recruiter/projects/${projectId}/files-tree`);
-    return response.data?.data ?? [];
+  startProjectIndexing: async (projectId: string): Promise<Project> => {
+    const response = await api.post(`/api/recruiter/projects/${projectId}/index`);
+    return response.data?.data ?? response.data;
+  },
+
+  getProjectFileTree: async (
+    projectId: string,
+    request: PageRequest = { page: 0, size: 100 },
+  ): Promise<PageResponse<string>> => {
+    const response = await api.get<ApiResponse<PageResponse<string>>>(
+      `/api/recruiter/projects/${projectId}/files-tree`,
+      { params: pageParams(request) },
+    );
+    return response.data.data;
   },
 
   getProjectFileContent: async (projectId: string, path: string): Promise<string> => {
@@ -83,8 +184,13 @@ export const recruiterService = {
 
 
 
-  updateProject: async (projectId: string, data: Partial<Project>): Promise<Project> => {
+  updateProject: async (projectId: string, data: ProjectSavePayload): Promise<Project> => {
     const response = await api.put(`/api/recruiter/projects/${projectId}`, data);
+    return response.data?.data ?? response.data;
+  },
+
+  finalizeProject: async (projectId: string, data: ProjectSavePayload): Promise<Project> => {
+    const response = await api.put(`/api/recruiter/projects/${projectId}/finalize`, data);
     return response.data?.data ?? response.data;
   },
 
@@ -102,52 +208,50 @@ export const recruiterService = {
     return response.data?.data ?? response.data;
   },
 
-  inviteCandidates: async (projectId: string, emails: string[]): Promise<ProjectAccess> => {
+  inviteCandidates: async (projectId: string, emails: string[]): Promise<ProjectAccess[]> => {
     const response = await api.post(`/api/recruiter/projects/${projectId}/share`, { emails });
     return response.data?.data ?? response.data;
   },
 
-  getCandidates: async (projectId: string): Promise<ProjectAccess[]> => {
-    const response = await api.get(`/api/recruiter/projects/${projectId}/access`);
-    return response.data?.data ?? response.data;
+  getCandidates: async (
+    projectId: string,
+    request: PageRequest,
+  ): Promise<PageResponse<ProjectAccess>> => {
+    const response = await api.get<ApiResponse<PageResponse<ProjectAccess>>>(
+      `/api/recruiter/projects/${projectId}/access`,
+      { params: pageParams(request) },
+    );
+    return response.data.data;
+  },
+
+  getCandidate: async (
+    projectId: string,
+    email: string,
+  ): Promise<ProjectAccess> => {
+    const response = await api.get<ApiResponse<ProjectAccess>>(
+      `/api/recruiter/projects/${projectId}/access/${encodeURIComponent(email)}`,
+    );
+    return response.data.data;
   },
 
   revokeAccess: async (projectId: string, email: string): Promise<void> => {
-    const response = await api.put(`/api/recruiter/projects/${projectId}/access/${email}/revoke`);
+    await api.put(
+      `/api/recruiter/projects/${projectId}/access/${encodeURIComponent(email)}/revoke`,
+    );
+  },
+
+  getRecording: async (projectId: string, email: string): Promise<CandidateRecording> => {
+    const response = await api.get(
+      `/api/recruiter/projects/${projectId}/recordings/${encodeURIComponent(email)}`,
+    );
     return response.data?.data ?? response.data;
   },
 
-  getRecording: async (projectId: string, email: string): Promise<any> => {
-    const response = await api.get(`/api/recruiter/projects/${projectId}/recordings/${email}`);
-    return response.data?.data ?? response.data;
-  },
-
-  getCandidatesWithRecordings: async (projectId: string): Promise<string[]> => {
-    const response = await api.get(`/api/recruiter/projects/${projectId}/video-recordings/candidates`);
-    return response.data?.data ?? response.data;
-  },
-
-  getCandidateRecordings: async (projectId: string, email: string): Promise<any[]> => {
-    const response = await api.get(`/api/recruiter/projects/${projectId}/video-recordings/candidates/${email}`);
-    return response.data?.data ?? response.data;
-  },
-
-  getViewUrl: async (recordingS3Key: string): Promise<string> => {
-    const response = await api.get(`/api/recruiter/recordings/view-url?recordingS3Key=${encodeURIComponent(recordingS3Key)}`);
-    return response.data?.data?.url ?? response.data?.url;
-  },
-
-  getCandidateLLMSettings: async (projectId: string, email: string): Promise<UserLLMSettings | null> => {
-    try {
-      const response = await api.get(`/api/recruiter/projects/${projectId}/settings/llm/${encodeURIComponent(email)}`);
-      return response.data?.data ?? response.data;
-    } catch {
-      return null;
-    }
-  },
-
-  saveCandidateLLMSettings: async (projectId: string, email: string, settings: UserLLMSettings): Promise<void> => {
-    await api.put(`/api/recruiter/projects/${projectId}/settings/llm/${encodeURIComponent(email)}`, settings);
+  downloadRecording: async (recordingId: string): Promise<Blob> => {
+    const response = await api.get(`/api/recruiter/recordings/${recordingId}/content`, {
+      responseType: 'blob',
+    });
+    return response.data;
   },
 
   getShareLink: async (projectId: string): Promise<string> => {
@@ -167,5 +271,3 @@ export const recruiterService = {
     await api.delete(`/api/recruiter/projects/${projectId}/files?path=${encodeURIComponent(path)}`);
   },
 };
-
-

@@ -1,13 +1,20 @@
 import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
+import faviconUrl from '../assets/mutex-favicon-32x32.png?no-inline';
 
-const FAVICON_PATH = '/mutex-favicon-32x32.png';
-const FAVICON_VERSION = 'mutex-logo-20260724-4';
 const PAGE_TITLE = 'Mutex — Real-world coding, proven talent';
+const LOGIN_FAVICON_REVISION = '2026-07-28-login';
+
+function getLoginFaviconUrl() {
+  const separator = faviconUrl.includes('?') ? '&' : '?';
+  return `${faviconUrl}${separator}revision=${LOGIN_FAVICON_REVISION}`;
+}
 
 export function BrowserIdentity() {
+  const { pathname } = useLocation();
+
   useEffect(() => {
     document.title = PAGE_TITLE;
-    const faviconHref = `${FAVICON_PATH}?v=${FAVICON_VERSION}`;
 
     document.head
       .querySelectorAll<HTMLLinkElement>('link[rel="icon"], link[rel="shortcut icon"]')
@@ -18,9 +25,11 @@ export function BrowserIdentity() {
     favicon.rel = 'icon';
     favicon.type = 'image/png';
     favicon.sizes = '32x32';
-    favicon.href = faviconHref;
+    favicon.href = pathname === '/login'
+      ? getLoginFaviconUrl()
+      : faviconUrl;
     document.head.appendChild(favicon);
-  }, []);
+  }, [pathname]);
 
   return null;
 }

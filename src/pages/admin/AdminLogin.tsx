@@ -5,6 +5,7 @@ import { adminAuthService } from '../../services/adminAuthService';
 import { useAdminStore } from '../../store/adminAuthStore';
 import { BrandLogo } from '../../components/BrandLogo';
 import toast from 'react-hot-toast';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 export default function AdminLogin() {
   const navigate = useNavigate();
@@ -24,9 +25,8 @@ export default function AdminLogin() {
       setAdminAuth({ id: data.id, email: data.email, name: data.name }, data.token);
       toast.success(`Welcome, ${data.name}`);
       navigate('/admin', { replace: true });
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || 'Invalid email or password';
-      toast.error(msg);
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Invalid email or password'));
     } finally {
       setLoading(false);
     }
@@ -90,7 +90,12 @@ export default function AdminLogin() {
                   onChange={e => setPassword(e.target.value)}
                   autoComplete="current-password"
                 />
-                <button type="button" className="adl-eye" onClick={() => setShowPass(v => !v)} tabIndex={-1}>
+                <button
+                  type="button"
+                  className="adl-eye"
+                  onClick={() => setShowPass(v => !v)}
+                  aria-label={showPass ? 'Hide password' : 'Show password'}
+                >
                   {showPass ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>

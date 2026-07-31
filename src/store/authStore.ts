@@ -8,8 +8,9 @@ interface AuthState {
   user: User | null;
   token: string | null;
   expiresAt: number | null;
+  candidateProjectId: string | null;
   isAuthenticated: boolean;
-  setAuth: (user: User, token: string) => void;
+  setAuth: (user: User, token: string, candidateProjectId?: string) => void;
   updateUser: (updates: Partial<User>) => void;
   logout: () => void;
 }
@@ -20,15 +21,19 @@ export const useAuthStore = create<AuthState>()(
       user: null,
       token: null,
       expiresAt: null,
+      candidateProjectId: null,
       isAuthenticated: false,
 
-      setAuth: (user, token) => {
+      setAuth: (user, token, candidateProjectId) => {
         // Write to both places so the api.ts interceptor always finds it
         localStorage.setItem('mutex_token', token);
         set({
           user,
           token,
           expiresAt: createSessionExpiry(token, user.role),
+          candidateProjectId: user.role === 'CANDIDATE'
+            ? candidateProjectId ?? null
+            : null,
           isAuthenticated: true,
         });
       },
@@ -46,6 +51,7 @@ export const useAuthStore = create<AuthState>()(
           user: null,
           token: null,
           expiresAt: null,
+          candidateProjectId: null,
           isAuthenticated: false,
         });
       },
@@ -58,6 +64,7 @@ export const useAuthStore = create<AuthState>()(
         user: state.user,
         token: state.token,
         expiresAt: state.expiresAt,
+        candidateProjectId: state.candidateProjectId,
         isAuthenticated: state.isAuthenticated,
       }),
       merge: (persistedState, currentState) => {
@@ -80,6 +87,9 @@ export const useAuthStore = create<AuthState>()(
           user: persisted.user,
           token: persisted.token,
           expiresAt,
+          candidateProjectId: persisted.user.role === 'CANDIDATE'
+            ? persisted.candidateProjectId ?? null
+            : null,
           isAuthenticated: true,
         };
       },

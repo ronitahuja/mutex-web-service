@@ -1,15 +1,32 @@
-import { useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useState,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { recruiterService } from '../../services/recruiterService';
 import { authService } from '../../services/authService';
 import { useAuthStore } from '../../store/authStore';
-import type { Project } from '../../types';
+import type {
+  PageResponse,
+  Project,
+} from '../../types';
 import {
   Plus, Settings, Code2, FlaskConical, BookOpenCheck, Wrench,
-  Trash2, AlertTriangle
+  Trash2, AlertTriangle, LoaderCircle
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { WorkspaceShell } from '../../components/Layout/WorkspaceShell';
+import {
+  DataTable,
+  type DataTableColumn,
+  type DataTableFilter,
+} from '../../components/ui/DataTable';
+import { getApiErrorMessage } from '../../utils/apiError';
+import { useRecruiterBranding } from '../../hooks/useRecruiterBranding';
+import { useServerTable } from '../../hooks/useServerTable';
+import { emptyPage } from '../../utils/pagination';
 
 const STATUS_COLORS: Record<string, string> = {
   ACTIVE:   'rd-badge--active',
@@ -17,54 +34,277 @@ const STATUS_COLORS: Record<string, string> = {
   ARCHIVED: 'rd-badge--archived',
 };
 
+function migrateLegacyNewChallengeDraft(
+  recruiterId: string,
+  projectId: string,
+) {
+  if (!recruiterId) return;
+  const legacyKey =
+    `mutex:recruiter-challenge-draft:${recruiterId}:new`;
+  const projectKey =
+    `mutex:recruiter-challenge-draft:${recruiterId}:${projectId}`;
+
+  try {
+    const legacyDraft = window.localStorage.getItem(legacyKey);
+    if (legacyDraft) {
+      const parsed = JSON.parse(legacyDraft) as unknown;
+      if (parsed && typeof parsed === 'object') {
+        window.localStorage.setItem(
+          projectKey,
+          JSON.stringify({
+            ...parsed,
+            savedAt: new Date().toISOString(),
+          }),
+        );
+        window.localStorage.removeItem(legacyKey);
+      }
+    }
+
+    const legacyInputs = window.localStorage.getItem(
+      `${legacyKey}:inputs`,
+    );
+    if (legacyInputs) {
+      window.localStorage.setItem(
+        `${projectKey}:inputs`,
+        legacyInputs,
+      );
+      window.localStorage.removeItem(`${legacyKey}:inputs`);
+    }
+  } catch {
+    // A malformed/unavailable legacy draft must not block server creation.
+  }
+}
+
 export default function RecruiterDashboard() {
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectsPage, setProjectsPage] = useState<PageResponse<Project>>(
+    emptyPage(),
+  );
   const [loading, setLoading]   = useState(true);
+  const [creatingDraft, setCreatingDraft] = useState(false);
   // Delete confirmation modal
   const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const deleteDialogTitleId = useId();
   const navigate  = useNavigate();
   const { user, logout, updateUser } = useAuthStore();
+  const {
+    branding,
+    logoUrl,
+  } = useRecruiterBranding();
+  const projectTable = useServerTable({
+    initialSortBy: 'createdAt',
+    initialSortDirection: 'desc',
+  });
 
-  useEffect(() => { loadProjects(); }, []);
+  const loadProjects = useCallback(() => {
+    let cancelled = false;
+    setLoading(true);
+    recruiterService.getMyProjects(projectTable.request)
+      .then((data) => {
+        if (!cancelled) {
+          setProjectsPage(data);
+          projectTable.controls.setPageWithinTotal(data.totalPages);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setProjectsPage(emptyPage(projectTable.request.size));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    projectTable.controls,
+    projectTable.request,
+  ]);
 
-  const loadProjects = async () => {
-    try {
-      const data = await recruiterService.getMyProjects();
-      setProjects(data);
-    } catch {
-      setProjects([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      loadProjects();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadProjects]);
+
+  const projects = projectsPage.items;
 
   const handleDeleteConfirm = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
       await recruiterService.deleteProject(deleteTarget.id);
-      setProjects(prev => prev.filter(p => p.id !== deleteTarget.id));
+      const remainingTotal = Math.max(0, projectsPage.totalElements - 1);
+      projectTable.controls.setPageWithinTotal(
+        Math.ceil(remainingTotal / projectTable.request.size),
+      );
+      loadProjects();
       toast.success(`"${deleteTarget.name}" and all related data deleted`);
       setDeleteTarget(null);
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || 'Failed to delete project');
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(error, 'Failed to delete challenge'));
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleCreateChallenge = async () => {
+    if (creatingDraft) return;
+    setCreatingDraft(true);
+    try {
+      const draft = await recruiterService.createDraft();
+      migrateLegacyNewChallengeDraft(
+        user?.role === 'RECRUITER' ? user.id : '',
+        draft.id,
+      );
+      navigate(`/recruiter/projects/${draft.id}/settings`);
+    } catch (error: unknown) {
+      toast.error(getApiErrorMessage(
+        error,
+        'The challenge draft could not be created. Please try again.',
+      ));
+      loadProjects();
+    } finally {
+      setCreatingDraft(false);
     }
   };
 
   const userName = user?.name || 'Recruiter';
   const userEmail = user ? ('companyEmail' in user ? user.companyEmail : user.email) : '';
   const initials = userName.split(' ').map((name) => name[0]).join('').toUpperCase().slice(0, 2) || 'R';
+  const projectFilters: DataTableFilter<Project>[] = [
+    {
+      id: 'status',
+      label: 'Challenge status',
+      allLabel: 'All challenge statuses',
+      accessor: project => project.status,
+      options: [
+        { value: 'ACTIVE', label: 'Active' },
+        { value: 'DRAFT', label: 'Draft' },
+        { value: 'ARCHIVED', label: 'Archived' },
+      ],
+    },
+    {
+      id: 'difficulty',
+      label: 'Difficulty',
+      allLabel: 'All difficulties',
+      accessor: project => project.difficulty,
+      options: [
+        { value: 'EASY', label: 'Easy' },
+        { value: 'MEDIUM', label: 'Medium' },
+        { value: 'HARD', label: 'Hard' },
+      ],
+    },
+    {
+      id: 'category',
+      label: 'Category',
+      allLabel: 'All categories',
+      accessor: project => project.category,
+      options: [
+        { value: 'frontend', label: 'Frontend' },
+        { value: 'backend', label: 'Backend' },
+        { value: 'fullstack', label: 'Full stack' },
+      ],
+    },
+  ];
+  const projectColumns: DataTableColumn<Project>[] = [
+    {
+      id: 'name',
+      header: 'Challenge',
+      accessor: project => `${project.name} ${project.description || ''}`,
+      sortable: true,
+      mobilePrimary: true,
+      width: '36%',
+      cell: project => (
+        <span className="data-table-primary-text">
+          <strong>{project.name}</strong>
+          <small>{project.description || 'No description provided'}</small>
+        </span>
+      ),
+    },
+    {
+      id: 'status',
+      header: 'Challenge status',
+      accessor: project => project.status,
+      sortable: true,
+      width: '14%',
+      cell: project => (
+        <span className={`rd-badge ${STATUS_COLORS[project.status] || ''}`}>
+          {project.status}
+        </span>
+      ),
+    },
+    {
+      id: 'testCases',
+      header: 'Test cases',
+      accessor: project => Object.keys(project.testCases || {}).length,
+      sortable: false,
+      width: '17%',
+      cell: project => (
+        <span className="rd-tc-count">
+          <FlaskConical size={14} />
+          {Object.keys(project.testCases || {}).length} tests
+        </span>
+      ),
+    },
+    {
+      id: 'createdAt',
+      header: 'Created',
+      accessor: project => Date.parse(project.createdAt) || 0,
+      sortable: true,
+      width: '18%',
+      cell: project => (
+        <time className="rd-td-date" dateTime={project.createdAt}>
+          {new Date(project.createdAt).toLocaleDateString('en-IN', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+          })}
+        </time>
+      ),
+    },
+    {
+      id: 'actions',
+      header: 'Actions',
+      action: true,
+      align: 'end',
+      searchable: false,
+      width: '15%',
+      cell: project => (
+        <span className="data-table-actions">
+          <button
+            type="button"
+            className="data-table-action"
+            title="Challenge settings"
+            aria-label={`Open settings for ${project.name}`}
+            onClick={() => navigate(`/recruiter/projects/${project.id}/settings`)}
+          >
+            <Settings size={17} />
+          </button>
+          <button
+            type="button"
+            className="data-table-action data-table-action--danger"
+            title="Delete challenge"
+            aria-label={`Delete ${project.name}`}
+            onClick={() => setDeleteTarget({ id: project.id, name: project.name })}
+          >
+            <Trash2 size={17} />
+          </button>
+        </span>
+      ),
+    },
+  ];
 
   return (
     <WorkspaceShell
       eyebrow="Recruiter workspace"
-      title="Projects"
+      title="Challenges"
       userName={userName}
       userDetail={userEmail}
       initials={initials}
+      brandName={branding.companyName}
+      brandLogoUrl={logoUrl}
+      themeColor={branding.themeColor}
       onBrandClick={() => navigate('/recruiter')}
       onLogout={() => { logout(); navigate('/login?role=recruiter', { replace: true }); }}
       profileLabel="Recruiter account"
@@ -77,16 +317,31 @@ export default function RecruiterDashboard() {
         {
           label: 'Workspace',
           items: [
-            { id: 'projects', label: 'Projects', icon: Code2, active: true, badge: projects.length, onClick: () => navigate('/recruiter') },
-            { id: 'skills', label: 'Manage Skills', icon: BookOpenCheck, onClick: () => navigate('/recruiter/skills') },
-            { id: 'mcp-tools', label: 'Manage MCP Tools', icon: Wrench, onClick: () => navigate('/recruiter/mcp-tools') },
+            { id: 'projects', label: 'Challenges', icon: Code2, active: true, badge: projectsPage.totalElements, onClick: () => navigate('/recruiter') },
+          ],
+        },
+        {
+          label: 'AI Resources',
+          items: [
+            { id: 'skills', label: 'Skills', icon: BookOpenCheck, onClick: () => navigate('/recruiter/skills') },
+            { id: 'mcp-tools', label: 'Tools', icon: Wrench, onClick: () => navigate('/recruiter/mcp-tools') },
           ],
         },
       ]}
       showNotifications
       topbarActions={(
-        <button className="rd-create-btn" onClick={() => navigate('/recruiter/projects/new/settings')}>
-          <Plus size={16} /> New Project
+        <button
+          className="rd-create-btn"
+          onClick={handleCreateChallenge}
+          disabled={creatingDraft}
+          aria-busy={creatingDraft}
+        >
+          {creatingDraft
+            ? <LoaderCircle className="ps-spin" size={16} />
+            : <Plus size={16} />}
+          <span className="mw-action-label">
+            {creatingDraft ? 'Creating Draft…' : 'New Challenge'}
+          </span>
         </button>
       )}
     >
@@ -94,7 +349,7 @@ export default function RecruiterDashboard() {
           {/* Header row */}
           <div className="rd-main-header">
             <div>
-              <h1 className="rd-main-title">Projects</h1>
+              <h1 className="rd-main-title">Challenges</h1>
               <p className="rd-main-sub">Create and manage coding assessments for candidates.</p>
             </div>
           </div>
@@ -102,9 +357,9 @@ export default function RecruiterDashboard() {
           {/* Stats bar */}
           <div className="rd-stats-row">
             {[
-              { label: 'Total Projects', value: projects.length },
-              { label: 'Active', value: projects.filter(p => p.status === 'ACTIVE').length },
-              { label: 'Total Test Cases', value: projects.reduce((s, p) => s + Object.keys(p.testCases || {}).length, 0) },
+              { label: 'Total Challenges', value: projectsPage.totalElements },
+              { label: 'Active on this page', value: projects.filter(p => p.status === 'ACTIVE').length },
+              { label: 'Test cases on this page', value: projects.reduce((s, p) => s + Object.keys(p.testCases || {}).length, 0) },
             ].map(s => (
               <div key={s.label} className="rd-stat-card">
                 <div className="rd-stat-value">{s.value}</div>
@@ -113,128 +368,93 @@ export default function RecruiterDashboard() {
             ))}
           </div>
 
-          {/* Projects table */}
-          <div className="rd-table-wrap">
-            {loading ? (
-              <div className="rd-loading">Loading projects…</div>
-            ) : (
-              <table className="rd-table">
-                <thead>
-                  <tr>
-                    <th>Project</th>
-                    <th>Status</th>
-                    <th>Test Cases</th>
-                    <th>Created</th>
-                    <th />
-                  </tr>
-                </thead>
-                <tbody>
-                  {projects.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="rd-empty-row">
-                        <Plus size={32} className="rd-empty-icon" />
-                        <p>No projects yet.</p>
-                        <button className="rd-create-btn" onClick={() => navigate('/recruiter/projects/new/settings')}>
-                          Create your first project
-                        </button>
-                      </td>
-                    </tr>
-                  ) : projects.map(p => (
-                    <tr key={p.id}
-                      className="rd-row"
-                      onClick={() => navigate(`/recruiter/projects/${p.id}/settings`)}
-                    >
-                      <td className="rd-td-project">
-                        <div className="rd-project-name">{p.name}</div>
-                        <div className="rd-project-desc">{p.description}</div>
-                      </td>
-                      <td>
-                        <span className={`rd-badge ${STATUS_COLORS[p.status] || ''}`}>{p.status}</span>
-                      </td>
-                      <td>
-                        <div className="rd-tc-count">
-                          <FlaskConical size={14} />
-                          {Object.keys(p.testCases || {}).length} tests
-                        </div>
-                      </td>
-                      <td className="rd-td-date">
-                        {new Date(p.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-                      </td>
-                      <td className="rd-td-actions" onClick={e => e.stopPropagation()}>
-                        <button
-                          className="rd-action-btn"
-                          title="Settings"
-                          onClick={() => navigate(`/recruiter/projects/${p.id}/settings`)}
-                        >
-                          <Settings size={16} />
-                        </button>
-                        <button
-                          className="rd-action-btn rd-action-btn--danger"
-                          title="Delete Challenge"
-                          onClick={() => setDeleteTarget({ id: p.id, name: p.name })}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          <DataTable
+            ariaLabel="Recruiter challenges"
+            columns={projectColumns}
+            data={projects}
+            getRowId={project => project.id}
+            getRowLabel={project => `Open ${project.name}`}
+            onRowClick={project => navigate(`/recruiter/projects/${project.id}/settings`)}
+            loading={loading}
+            loadingLabel="Loading challenges…"
+            searchPlaceholder="Search challenges"
+            filters={projectFilters}
+            defaultSort={{ columnId: 'createdAt', direction: 'desc' }}
+            initialPageSize={projectTable.request.size}
+            serverPagination={projectTable.controls.forPage(
+              projectsPage.totalElements,
+              projectsPage.totalPages,
             )}
-          </div>
+            emptyState={{
+              icon: <Plus size={32} />,
+              title: 'No challenges yet',
+              description: 'Create a coding challenge to invite your first candidate.',
+              action: (
+                <button
+                  className="rd-create-btn"
+                  onClick={handleCreateChallenge}
+                  disabled={creatingDraft}
+                  aria-busy={creatingDraft}
+                >
+                  {creatingDraft
+                    ? <LoaderCircle className="ps-spin" size={16} />
+                    : <Plus size={16} />}
+                  {creatingDraft
+                    ? 'Creating Draft…'
+                    : 'Create your first challenge'}
+                </button>
+              ),
+            }}
+          />
         </main>
 
       {/* ── Delete Confirmation Modal ── */}
       {deleteTarget && (
-        <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 1000,
-          display: 'flex', alignItems: 'center', justifyContent: 'center'
-        }} onClick={() => { if (!deleting) setDeleteTarget(null); }}>
-          <div style={{
-            background: '#fff', borderRadius: 16, padding: 32, width: 420, maxWidth: '90vw',
-            boxShadow: '0 20px 60px rgba(0,0,0,0.3)'
-          }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-              <div style={{
-                width: 44, height: 44, borderRadius: 12,
-                background: '#fef2f2', display: 'flex', alignItems: 'center', justifyContent: 'center'
-              }}>
-                <AlertTriangle size={22} color="#dc2626" />
+        <div
+          className="confirm-dialog-backdrop"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget && !deleting) setDeleteTarget(null);
+          }}
+        >
+          <section
+            className="confirm-dialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={deleteDialogTitleId}
+          >
+            <div className="confirm-dialog__heading">
+              <div className="confirm-dialog__icon">
+                <AlertTriangle size={22} />
               </div>
               <div>
-                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#111827' }}>Delete Challenge?</h3>
-                <p style={{ margin: 0, fontSize: 13, color: '#6b7280' }}>This action cannot be undone</p>
+                <h3 id={deleteDialogTitleId}>Delete challenge?</h3>
+                <p>This action cannot be undone</p>
               </div>
             </div>
-            <p style={{ fontSize: 14, color: '#374151', lineHeight: 1.6, marginBottom: 24 }}>
+            <p className="confirm-dialog__copy">
               You are about to permanently delete <strong>"{deleteTarget.name}"</strong>.
               All <strong>candidate invitation links</strong>, <strong>access records</strong>,
               and <strong>screen recordings</strong> will also be deleted.
             </p>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <div className="confirm-dialog__actions">
               <button
+                type="button"
+                className="confirm-dialog__cancel"
                 onClick={() => setDeleteTarget(null)}
                 disabled={deleting}
-                style={{
-                  padding: '9px 20px', borderRadius: 8, border: '1px solid #e5e7eb',
-                  background: '#fff', color: '#374151', fontWeight: 600, cursor: 'pointer', fontSize: 14
-                }}
               >
                 Cancel
               </button>
               <button
+                type="button"
+                className="confirm-dialog__danger"
                 onClick={handleDeleteConfirm}
                 disabled={deleting}
-                style={{
-                  padding: '9px 20px', borderRadius: 8, border: 'none',
-                  background: '#dc2626', color: '#fff', fontWeight: 600, cursor: 'pointer', fontSize: 14,
-                  opacity: deleting ? 0.7 : 1
-                }}
               >
                 {deleting ? 'Deleting…' : 'Delete Challenge'}
               </button>
             </div>
-          </div>
+          </section>
         </div>
       )}
     </WorkspaceShell>
