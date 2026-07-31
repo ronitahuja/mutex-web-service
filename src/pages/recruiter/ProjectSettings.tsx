@@ -775,6 +775,9 @@ export default function ProjectSettings() {
     mode: 'live' | 'recording' | 'no-recording';
   } | null>(null);
   const [resolvingViewerEmail, setResolvingViewerEmail] = useState<string | null>(null);
+  const [revokingCandidateEmail, setRevokingCandidateEmail] =
+    useState<string | null>(null);
+  const revokingCandidateEmailRef = useRef<string | null>(null);
 
   // Test case drawer
   const [testCases, setTestCases] = useState<TC[]>(
@@ -1667,13 +1670,19 @@ export default function ProjectSettings() {
   };
 
   const handleRevokeAccess = async (email: string) => {
-    if (!form.id) return;
+    if (!form.id || revokingCandidateEmailRef.current) return;
+
+    revokingCandidateEmailRef.current = email;
+    setRevokingCandidateEmail(email);
     try {
       await recruiterService.revokeAccess(form.id, email);
       await loadCandidates(form.id);
       toast.success('Access revoked');
     } catch (error: unknown) {
       toast.error(getApiErrorMessage(error, 'Failed to revoke access'));
+    } finally {
+      revokingCandidateEmailRef.current = null;
+      setRevokingCandidateEmail(null);
     }
   };
 
@@ -2078,12 +2087,20 @@ export default function ProjectSettings() {
           )}
           <button
             type="button"
-            onClick={() => handleRevokeAccess(candidate.userEmail)}
+            onClick={() => void handleRevokeAccess(candidate.userEmail)}
             className="data-table-action data-table-action--danger ps-candidate-action"
-            title="Revoke access"
-            aria-label={`Revoke access for ${candidate.userEmail}`}
+            disabled={Boolean(revokingCandidateEmail)}
+            title={revokingCandidateEmail === candidate.userEmail
+              ? 'Revoking access…'
+              : 'Revoke access'}
+            aria-label={revokingCandidateEmail === candidate.userEmail
+              ? `Revoking access for ${candidate.userEmail}`
+              : `Revoke access for ${candidate.userEmail}`}
+            aria-busy={revokingCandidateEmail === candidate.userEmail}
           >
-            <Trash2 size={18} />
+            {revokingCandidateEmail === candidate.userEmail
+              ? <LoaderCircle className="ps-spin" size={16} />
+              : <Trash2 size={18} />}
           </button>
         </span>
       ),
